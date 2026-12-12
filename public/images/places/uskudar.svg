@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" fill="none">
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </linearGradient>
+    <linearGradient id="bosphorus" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="480" fill="url(#dusk)"/>
+  <path d="M0 325 L800 325 L800 480 L0 480 Z" fill="url(#bosphorus)"/>
+  <!-- Historic Peninsula horizon -->
+  <path d="M0 325 L90 295 L160 310 L240 278 L320 315 L800 315 L800 325 Z" fill="#0f172a" opacity="0.8"/>
+  <!-- Maiden's Tower (Kiz Kulesi) -->
+  <rect x="440" y="302" width="130" height="24" rx="4" fill="#1e293b"/>
+  <rect x="470" y="244" width="70" height="58" fill="#e2e8f0"/>
+  <rect x="492" y="182" width="26" height="62" fill="#f8fafc"/>
+  <polygon points="484,182 505,146 526,182" fill="#0d9488"/>
+  <circle cx="505" cy="142" r="4" fill="#fbbf24"/>
+  <rect x="499" y="200" width="12" height="16" rx="6" fill="#f59e0b"/>
+  <!-- Water reflection -->
+  <g stroke="#f59e0b" stroke-width="2" opacity="0.5">
+    <line x1="485" y1="346" x2="525" y2="346"/>
+    <line x1="470" y1="364" x2="540" y2="364"/>
+    <line x1="490" y1="384" x2="520" y2="384"/>
+  </g>
+</svg>

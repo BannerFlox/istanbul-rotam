@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="60%" stop-color="#1f2937"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="480" fill="url(#bg)"/>
+  <!-- Galata Tower & Karakoy street silhouette -->
+  <path d="M0 360 L800 360 L800 480 L0 480 Z" fill="#090d16"/>
+  <rect x="360" y="130" width="80" height="230" fill="#1e293b"/>
+  <polygon points="348,130 400,56 452,130" fill="#0f766e"/>
+  <rect x="352" y="130" width="96" height="12" fill="#334155"/>
+  <circle cx="400" cy="175" r="10" fill="#fbbf24" opacity="0.85"/>
+  <rect x="378" y="210" width="14" height="26" rx="7" fill="#fbbf24" opacity="0.7"/>
+  <rect x="408" y="210" width="14" height="26" rx="7" fill="#fbbf24" opacity="0.7"/>
+  <!-- Cafe buildings left & right -->
+  <rect x="60" y="210" width="160" height="150" fill="#1e293b"/>
+  <rect x="84" y="290" width="112" height="54" rx="4" fill="#f59e0b" opacity="0.85"/>
+  <rect x="570" y="230" width="170" height="130" fill="#1e293b"/>
+  <rect x="595" y="296" width="120" height="48" rx="4" fill="#14b8a6" opacity="0.75"/>
+  <!-- Tram rails -->
+  <line x1="180" y1="480" x2="360" y2="360" stroke="#475569" stroke-width="3"/>
+  <line x1="620" y1="480" x2="440" y2="360" stroke="#475569" stroke-width="3"/>
+  <!-- Warm street lights -->
+  <circle cx="260" cy="250" r="32" fill="#f59e0b" opacity="0.16"/>
+  <circle cx="260" cy="250" r="6" fill="#fde68a"/>
+  <circle cx="535" cy="250" r="32" fill="#f59e0b" opacity="0.16"/>
+  <circle cx="535" cy="250" r="6" fill="#fde68a"/>
+</svg>

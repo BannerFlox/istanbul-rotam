@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#9a3412"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#134e4a"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="480" fill="url(#sky)"/>
+  <circle cx="560" cy="230" r="110" fill="url(#sun)"/>
+  <circle cx="560" cy="230" r="36" fill="#fde68a"/>
+  <path d="M0 290 Q200 282 400 290 T800 288 L800 480 L0 480 Z" fill="url(#sea)"/>
+  <path d="M90 292 L280 292 L295 310 L75 310 Z" fill="#1e293b"/>
+  <rect x="130" y="254" width="120" height="38" rx="4" fill="#334155"/>
+  <polygon points="122,254 190,230 258,254" fill="#0f766e"/>
+  <rect x="150" y="264" width="16" height="18" rx="2" fill="#fde68a" opacity="0.9"/>
+  <rect x="178" y="264" width="16" height="18" rx="2" fill="#fde68a" opacity="0.9"/>
+  <rect x="206" y="264" width="16" height="18" rx="2" fill="#fde68a" opacity="0.9"/>
+  <rect x="0" y="305" width="330" height="12" fill="#0f172a"/>
+  <g stroke="#fbbf24" stroke-width="2" opacity="0.45">
+    <line x1="510" y1="320" x2="610" y2="320"/>
+    <line x1="490" y1="340" x2="630" y2="340"/>
+    <line x1="525" y1="362" x2="595" y2="362"/>
+  </g>
+  <path d="M620 288 Q670 278 720 288 L705 304 L635 304 Z" fill="#0f172a"/>
+  <rect x="650" y="274" width="42" height="14" rx="2" fill="#1e293b"/>
+  <circle cx="662" cy="281" r="2.5" fill="#fbbf24"/>
+  <circle cx="678" cy="281" r="2.5" fill="#fbbf24"/>
+</svg>

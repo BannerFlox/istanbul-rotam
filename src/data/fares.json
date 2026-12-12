@@ -1,0 +1,34 @@
+{
+  "currency": "TRY",
+  "updatedAt": "2026-01",
+  "source": "İBB UKOME İstanbulkart Tarife Mantığı",
+  "tam": {
+    "label": "Tam Kart",
+    "ilk_basim": 27.0,
+    "aktarma_1": 19.33,
+    "aktarma_2": 14.67,
+    "aktarma_3_plus": 9.31
+  },
+  "ogrenci": {
+    "label": "Öğrenci Kartı",
+    "ilk_basim": 13.18,
+    "aktarma_1": 5.38,
+    "aktarma_2": 5.05,
+    "aktarma_3_plus": 4.38
+  },
+  "sosyal": {
+    "label": "Sosyal Kart (Öğretmen / 60+)",
+    "ilk_basim": 19.33,
+    "aktarma_1": 11.63,
+    "aktarma_2": 8.85,
+    "aktarma_3_plus": 5.91
+  },
+  "specialLines": {
+    "metrobus_tam": 40.08,
+    "metrobus_ogrenci": 13.18,
+    "metrobus_sosyal": 21.97,
+    "marmaray_tam": 59.76,
+    "marmaray_ogrenci": 27.0,
+    "marmaray_sosyal": 41.32
+  }
+}

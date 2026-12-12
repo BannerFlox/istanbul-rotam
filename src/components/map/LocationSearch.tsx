@@ -1,0 +1,144 @@
+"use client";
+
+import { useState } from "react";
+import { Loader2, MapPin, Search, X } from "lucide-react";
+
+export interface NominatimPlace {
+  placeId: number;
+  name: string;
+  displayName: string;
+  lat: number;
+  lng: number;
+}
+
+interface LocationSearchProps {
+  onSelectPlace: (place: NominatimPlace) => void;
+  onError: (msg: string) => void;
+}
+
+export function LocationSearch({ onSelectPlace, onError }: LocationSearchProps) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<NominatimPlace[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = query.trim();
+    if (trimmed.length < 2) return;
+
+    setIsSearching(true);
+    setShowDropdown(true);
+    try {
+      // İstanbul sınırlarıyla önceliklendirilmiş Nominatim araması
+      const params = new URLSearchParams({
+        format: "json",
+        q: `${trimmed}, İstanbul`,
+        viewbox: "28.50,41.35,29.55,40.80",
+        countrycodes: "tr",
+        limit: "5",
+        "accept-language": "tr",
+      });
+
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+        { signal: AbortSignal.timeout(6000) }
+      );
+
+      if (!res.ok) {
+        throw new Error("Konum servisi şu an yanıt vermiyor.");
+      }
+
+      const data = (await res.json()) as Array<{
+        place_id: number;
+        display_name: string;
+        lat: string;
+        lon: string;
+      }>;
+
+      const mapped: NominatimPlace[] = data.map((item) => ({
+        placeId: item.place_id,
+        name: item.display_name.split(",")[0]?.trim() || trimmed,
+        displayName: item.display_name,
+        lat: Number(item.lat),
+        lng: Number(item.lon),
+      }));
+
+      setResults(mapped);
+      if (mapped.length === 0) {
+        onError(`"${trimmed}" için İstanbul'da sonuç bulunamadı.`);
+      }
+    } catch {
+      onError("Konum araması yapılamadı. Lütfen tekrar deneyin.");
+      setResults([]);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  return (
+    <div className="relative w-full max-w-xs sm:max-w-sm">
+      <form
+        onSubmit={handleSearch}
+        className="flex items-center overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/90 shadow-lg backdrop-blur-md focus-within:border-teal-500/70"
+      >
+        <Search className="ml-3 h-4 w-4 shrink-0 text-teal-400" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="İstanbul'da konum ara (Galata Kulesi, Moda...)"
+          className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setResults([]);
+              setShowDropdown(false);
+            }}
+            aria-label="Aramayı temizle"
+            className="p-1.5 text-slate-500 hover:text-slate-200"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={isSearching || query.trim().length < 2}
+          className="mr-1 rounded-xl bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-teal-300 transition-colors hover:bg-slate-700 disabled:opacity-50"
+        >
+          {isSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Ara"}
+        </button>
+      </form>
+
+      {showDropdown && results.length > 0 && (
+        <ul className="absolute left-0 right-0 top-11 z-[1150] max-h-60 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950/95 p-1.5 shadow-2xl backdrop-blur-xl">
+          {results.map((place) => (
+            <li key={place.placeId}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPlace(place);
+                  setShowDropdown(false);
+                }}
+                className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-slate-900"
+              >
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-400" />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-slate-100">
+                    {place.name}
+                  </p>
+                  <p className="line-clamp-1 text-[10px] text-slate-400">
+                    {place.displayName}
+                  </p>
+                </div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

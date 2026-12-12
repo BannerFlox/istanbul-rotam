@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+:root {
+  --background: #020617;
+  --foreground: #f1f5f9;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Yatay kaydırma çubuğu gizleme (ilçe çipleri) */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Özel koyu kaydırma çubuğu */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #020617;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Leaflet Harita Koyu Tema Uyarlaması */
+.istanbul-map-container {
+  background: #090d16 !important;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.istanbul-map-container .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(0.85);
+}
+
+.istanbul-map-container .leaflet-control-attribution {
+  background: rgba(2, 6, 23, 0.78) !important;
+  color: #94a3b8 !important;
+  font-size: 10px !important;
+  backdrop-filter: blur(6px);
+  border-top-left-radius: 8px;
+  padding: 2px 8px !important;
+}
+
+.istanbul-map-container .leaflet-control-attribution a {
+  color: #5eead4 !important;
+}
+
+/* Özel Koyu Popup Stili */
+.istanbul-dark-popup .leaflet-popup-content-wrapper {
+  background: rgba(15, 23, 42, 0.96);
+  color: #f1f5f9;
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  border-radius: 16px;
+  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(12px);
+}
+
+.istanbul-dark-popup .leaflet-popup-tip {
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(51, 65, 85, 0.85);
+}
+
+.istanbul-dark-popup .leaflet-popup-close-button {
+  color: #94a3b8 !important;
+  top: 8px !important;
+  right: 8px !important;
+}
+
+.istanbul-dark-popup .leaflet-popup-close-button:hover {
+  color: #ffffff !important;
+}
+
+/* Özel Harita Pinleri */
+.istanbul-custom-pin {
+  background: transparent;
+  border: none;
+}
+
+.pin-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.pin-core {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #14b8a6;
+  border: 3px solid #042f2e;
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.45), 0 6px 14px rgba(0, 0, 0, 0.5);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.pin-wrapper.pin-active .pin-core {
+  width: 20px;
+  height: 20px;
+  background: #f59e0b;
+  border: 3px solid #0f172a;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 8px 20px rgba(245, 158, 11, 0.45);
+}
+
+.pin-pulse {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: rgba(245, 158, 11, 0.35);
+  animation: istanbul-pin-pulse 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes istanbul-pin-pulse {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
