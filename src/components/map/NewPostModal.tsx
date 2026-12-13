@@ -4,15 +4,27 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import {
   Check,
+  Film,
+  Globe,
   ImagePlus,
   Loader2,
+  Locate,
+  Lock,
   MapPin,
+  Minus,
   Navigation,
+  Plus,
   Sparkles,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
-import { AuthUserProfile, NewPostPayload } from "@/types";
+import {
+  AuthUserProfile,
+  NewPostPayload,
+  PostType,
+  PostVisibility,
+} from "@/types";
 
 const DynamicCoordinatePickerMap = dynamic(
   () => import("./CoordinatePickerMap"),
@@ -38,10 +50,18 @@ const DISTRICT_PRESETS: Array<{
   { name: "Beyoğlu", coords: [41.0338, 28.9779] },
 ];
 
+interface SelectedMediaItem {
+  id: string;
+  file: File;
+  previewUrl: string;
+  kind: "image" | "video";
+}
+
 interface NewPostModalProps {
   isOpen: boolean;
   currentUser: AuthUserProfile | null;
   initialLocation?: { lat: number; lng: number; title?: string } | null;
+  communityContext?: { id: string; name: string } | null;
   onClose: () => void;
   onOpenAuth: () => void;
   onCreatePost: (payload: NewPostPayload) => Promise<boolean>;
@@ -51,6 +71,7 @@ export function NewPostModal({
   isOpen,
   currentUser,
   initialLocation,
+  communityContext,
   onClose,
   onOpenAuth,
   onCreatePost,
@@ -59,8 +80,20 @@ export function NewPostModal({
   const [description, setDescription] = useState("");
   const [district, setDistrict] = useState("Kadıköy");
   const [transitTip, setTransitTip] = useState("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [visibility, setVisibility] = useState<PostVisibility>("public");
+  const [postType, setPostType] = useState<PostType>("memory");
+
+  // Değerlendirme alanları (postType === "review")
+  const [rating, setRating] = useState<number>(5);
+  const [proInput, setProInput] = useState("");
+  const [conInput, setConInput] = useState("");
+  const [pros, setPros] = useState<string[]>([]);
+  const [cons, setCons] = useState<string[]>([]);
+
+  // Çoklu Fotoğraf & Video medya dosyaları
+  const [mediaItems, setMediaItems] = useState<SelectedMediaItem[]>([]);
+  const [isLocating, setIsLocating] = useState(false);
+
   const [pickedCoords, setPickedCoords] = useState<{
     lat: number | null;
     lng: number | null;
@@ -85,33 +118,90 @@ export function NewPostModal({
 
   useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      mediaItems.forEach((item) => URL.revokeObjectURL(item.previewUrl));
     };
-  }, [previewUrl]);
+  }, [mediaItems]);
 
   if (!isOpen) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setError("Lütfen yalnızca resim dosyası (JPG, PNG, WEBP) seçin.");
-      return;
+  const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+
+    const added: SelectedMediaItem[] = [];
+    for (const file of files) {
+      const isImg = file.type.startsWith("image/");
+      const isVid = file.type === "video/mp4" || file.type === "video/webm";
+      if (!isImg && !isVid) {
+        setError("Yalnızca görsel (image/*) veya kısa video (MP4/WebM) seçebilirsiniz.");
+        continue;
+      }
+      if (file.size > 25 * 1024 * 1024) {
+        setError("Her dosya en fazla 25 MB olabilir.");
+        continue;
+      }
+      if (mediaItems.length + added.length >= 4) {
+        setError("Tek gönderiye en fazla 4 medya dosyası ekleyebilirsiniz.");
+        break;
+      }
+      added.push({
+        id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        kind: isVid ? "video" : "image",
+      });
     }
-    if (file.size > 6 * 1024 * 1024) {
-      setError("Fotoğraf boyutu en fazla 6 MB olabilir.");
-      return;
+
+    if (added.length > 0) {
+      setMediaItems((prev) => [...prev, ...added]);
+      setError(null);
     }
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setImageFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-    setError(null);
+    e.target.value = "";
   };
 
-  const clearSelectedFile = () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setImageFile(null);
-    setPreviewUrl(null);
+  const removeMediaItem = (id: string) => {
+    setMediaItems((prev) => {
+      const target = prev.find((m) => m.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((m) => m.id !== id);
+    });
+  };
+
+  const handleUseGps = () => {
+    if (!("geolocation" in navigator)) {
+      setError("Tarayıcınız GPS konum servisini desteklemiyor.");
+      return;
+    }
+    setIsLocating(true);
+    setError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setPickedCoords({ lat, lng });
+        setFocusCoords([lat, lng]);
+        setIsLocating(false);
+      },
+      () => {
+        setError("Konum izni alınamadı; haritaya tıklayarak konum seçebilirsiniz.");
+        setIsLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 7000 }
+    );
+  };
+
+  const handleAddPro = () => {
+    const val = proInput.trim();
+    if (!val) return;
+    setPros((prev) => [...prev, val]);
+    setProInput("");
+  };
+
+  const handleAddCon = () => {
+    const val = conInput.trim();
+    if (!val) return;
+    setCons((prev) => [...prev, val]);
+    setConInput("");
   };
 
   const handlePresetClick = (preset: {
@@ -132,7 +222,7 @@ export function NewPostModal({
     }
 
     if (pickedCoords.lat === null || pickedCoords.lng === null) {
-      setError("Lütfen harita üzerinde bir noktaya tıklayarak konum seçin.");
+      setError("Lütfen harita üzerinde tıklayarak veya GPS ile konum seçin.");
       return;
     }
 
@@ -150,16 +240,30 @@ export function NewPostModal({
         username: currentUser.username,
         transitTip: transitTip.trim() || undefined,
         imageUrl: "/images/places/default.svg",
-        imageFile,
+        mediaFiles: mediaItems.map((m) => m.file),
         lat: pickedCoords.lat,
         lng: pickedCoords.lng,
+        visibility,
+        postType,
+        pros: postType === "review" ? pros : [],
+        cons: postType === "review" ? cons : [],
+        rating: postType === "review" ? rating : null,
+        communityId: communityContext?.id ?? null,
       });
 
       if (ok) {
         setTitle("");
         setDescription("");
         setTransitTip("");
-        clearSelectedFile();
+        setPros([]);
+        setCons([]);
+        setProInput("");
+        setConInput("");
+        setRating(5);
+        setVisibility("public");
+        setPostType("memory");
+        mediaItems.forEach((m) => URL.revokeObjectURL(m.previewUrl));
+        setMediaItems([]);
         setPickedCoords({ lat: null, lng: null });
         setFocusCoords(null);
         setError(null);
@@ -193,10 +297,12 @@ export function NewPostModal({
                 id="new-post-modal-title"
                 className="text-base font-bold text-slate-900 dark:text-white"
               >
-                Yeni Deneyim Paylaş
+                Yeni Anı / Değerlendirme Paylaş
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Haritada konum seçin, fotoğraf yükleyin ve deneyiminizi paylaşın.
+                {communityContext
+                  ? `${communityContext.name} topluluğuna paylaşım yapıyorsunuz.`
+                  : "Herkese açık veya özel günlük anısı oluşturun, medya ve değerlendirme ekleyin."}
               </p>
             </div>
           </div>
@@ -222,8 +328,8 @@ export function NewPostModal({
                 Paylaşım için giriş yapın
               </h3>
               <p className="max-w-sm text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Deneyimlerinizi Supabase veritabanına kaydetmek ve fotoğraf
-                yüklemek için hesabınıza giriş yapmanız gerekir.
+                Anılarınızı, medya dosyalarınızı ve mekan değerlendirmelerinizi
+                kaydetmek için hesabınıza giriş yapmanız gerekir.
               </p>
             </div>
             <button
@@ -242,25 +348,106 @@ export function NewPostModal({
             onSubmit={handleSubmit}
             className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
           >
-            {/* Harita Koordinat Seçici */}
+            {/* Görünürlük ve Paylaşım Türü */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Görünürlük
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+                  <button
+                    type="button"
+                    onClick={() => setVisibility("public")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                      visibility === "public"
+                        ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <Globe className="h-3.5 w-3.5" />
+                    Herkese Açık
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibility("private")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                      visibility === "private"
+                        ? "bg-amber-500 text-slate-950"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    Sadece Ben
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Paylaşım Türü
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+                  <button
+                    type="button"
+                    onClick={() => setPostType("memory")}
+                    className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                      postType === "memory"
+                        ? "bg-slate-900 text-white dark:bg-slate-700"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    Anı &amp; Deneyim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPostType("review")}
+                    className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                      postType === "review"
+                        ? "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    Mekan Değerlendirmesi
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Harita Koordinat Seçici + GPS */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                   <MapPin className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                  Haritadan Konum Seç *
+                  Konum Etiketle *
                 </label>
 
-                {pickedCoords.lat !== null && pickedCoords.lng !== null ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/15 px-2.5 py-0.5 font-mono text-xs text-teal-700 dark:text-teal-200">
-                    <Check className="h-3 w-3" />
-                    {pickedCoords.lat.toFixed(5)}, {pickedCoords.lng.toFixed(5)}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] text-amber-700 dark:text-amber-200">
-                    <Navigation className="h-3 w-3" />
-                    Haritaya tıklayın
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isLocating || isSubmitting}
+                    onClick={handleUseGps}
+                    className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-500/25 dark:text-sky-300"
+                  >
+                    {isLocating ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Locate className="h-3 w-3" />
+                    )}
+                    GPS Konumum
+                  </button>
+
+                  {pickedCoords.lat !== null && pickedCoords.lng !== null ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-teal-500/40 bg-teal-500/15 px-2.5 py-0.5 font-mono text-[11px] text-teal-700 dark:text-teal-200">
+                      <Check className="h-3 w-3" />
+                      {pickedCoords.lat.toFixed(4)}, {pickedCoords.lng.toFixed(4)}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] text-amber-700 dark:text-amber-200">
+                      <Navigation className="h-3 w-3" />
+                      Haritaya tıklayın
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-1.5">
@@ -280,7 +467,7 @@ export function NewPostModal({
                 ))}
               </div>
 
-              <div className="h-48 w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-52 dark:border-slate-800 dark:bg-slate-950">
+              <div className="h-44 w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-48 dark:border-slate-800 dark:bg-slate-950">
                 <DynamicCoordinatePickerMap
                   lat={pickedCoords.lat}
                   lng={pickedCoords.lng}
@@ -339,41 +526,199 @@ export function NewPostModal({
               </div>
             </div>
 
-            {/* Fotoğraf Yükleme */}
+            {/* Mekan Değerlendirmesi: Yıldız + Pozitif (+) / Negatif (-) Maddeler */}
+            {postType === "review" && (
+              <div className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    Mekan Puanınız (1–5 Yıldız)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setRating(star)}
+                        aria-label={`${star} yıldız`}
+                        className="p-0.5 transition-transform hover:scale-110"
+                      >
+                        <Star
+                          className={`h-5 w-5 ${
+                            star <= rating
+                              ? "fill-amber-400 text-amber-400"
+                              : "text-slate-300 dark:text-slate-700"
+                          }`}
+                        />
+                      </button>
+                    ))}
+                    <span className="ml-1.5 font-mono text-xs font-bold text-amber-600 dark:text-amber-300">
+                      {rating}/5
+                    </span>
+                  </div>
+                </div>
+
+                {/* Pozitif Yönler (+) */}
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    Pozitif Yönler (+)
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={proInput}
+                      onChange={(e) => setProInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddPro();
+                        }
+                      }}
+                      placeholder="Örn: Metroya 2 dk, sessiz ortam..."
+                      className="min-w-0 flex-1 rounded-xl border border-emerald-500/30 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddPro}
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Ekle
+                    </button>
+                  </div>
+                  {pros.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {pros.map((item, idx) => (
+                        <span
+                          key={`${item}-${idx}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200"
+                        >
+                          <span>+ {item}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPros((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label="Maddeyi sil"
+                            className="hover:text-rose-500"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Negatif Yönler (-) */}
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                    Negatif Yönler (-)
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={conInput}
+                      onChange={(e) => setConInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddCon();
+                        }
+                      }}
+                      placeholder="Örn: Akşam çok kalabalık, fiyatlar yüksek..."
+                      className="min-w-0 flex-1 rounded-xl border border-rose-500/30 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCon}
+                      className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                      Ekle
+                    </button>
+                  </div>
+                  {cons.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {cons.map((item, idx) => (
+                        <span
+                          key={`${item}-${idx}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-medium text-rose-800 dark:text-rose-200"
+                        >
+                          <span>- {item}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCons((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label="Maddeyi sil"
+                            className="hover:text-rose-950 dark:hover:text-white"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Fotoğraf & Kısa Video Yükleme */}
             <div className="space-y-2">
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Mekan Fotoğrafı (Cihazınızdan Seçin)
+                Fotoğraf &amp; Kısa Video (image/*, video/mp4, video/webm)
               </label>
 
-              {previewUrl ? (
-                <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-950">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={previewUrl}
-                    alt="Seçilen mekan önizlemesi"
-                    className="h-36 w-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={clearSelectedFile}
-                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white/90 px-2.5 py-1 text-xs text-rose-600 hover:bg-white dark:border-slate-700 dark:bg-slate-950/85 dark:text-rose-300 dark:hover:bg-slate-900"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Kaldır
-                  </button>
+              {mediaItems.length > 0 && (
+                <div className="grid grid-cols-2 gap-2">
+                  {mediaItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      {item.kind === "video" ? (
+                        <video
+                          src={item.previewUrl}
+                          controls
+                          muted
+                          playsInline
+                          className="h-32 w-full object-cover"
+                        />
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={item.previewUrl}
+                          alt="Seçilen medya önizlemesi"
+                          className="h-32 w-full object-cover"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => removeMediaItem(item.id)}
+                        className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] text-rose-600 hover:bg-white dark:border-slate-700 dark:bg-slate-950/85 dark:text-rose-300"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Sil
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ) : (
-                <label className="flex cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-xs text-slate-600 transition-colors hover:border-teal-500/60 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-slate-950">
-                  <ImagePlus className="h-5 w-5 text-teal-600 dark:text-teal-400" />
+              )}
+
+              {mediaItems.length < 4 && (
+                <label className="flex cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3.5 text-xs text-slate-600 transition-colors hover:border-teal-500/60 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-slate-950">
+                  <ImagePlus className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  <Film className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                   <span>
-                    Fotoğraf seçmek için tıklayın (JPG, PNG, WEBP · maks. 6 MB)
+                    Fotoğraf veya kısa video seçin (en fazla 4 dosya · 25 MB)
                   </span>
                   <input
                     type="file"
-                    accept="image/*"
+                    multiple
+                    accept="image/*,video/mp4,video/webm"
                     disabled={isSubmitting}
-                    onChange={handleFileChange}
+                    onChange={handleFilesChange}
                     className="hidden"
                   />
                 </label>
@@ -386,7 +731,7 @@ export function NewPostModal({
                 htmlFor="post-description"
                 className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
-                Deneyiminiz *
+                Anı / Deneyim Açıklaması *
               </label>
               <textarea
                 id="post-description"
@@ -427,10 +772,19 @@ export function NewPostModal({
             {/* Alt Butonlar */}
             <div className="flex items-center justify-between gap-2.5 border-t border-slate-200 pt-3 dark:border-slate-800">
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Paylaşan:{" "}
-                <strong className="text-teal-700 dark:text-teal-300">
-                  @{currentUser.username}
-                </strong>
+                {visibility === "private" ? (
+                  <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-300">
+                    <Lock className="h-3.5 w-3.5" />
+                    Özel Günlüğe Kaydedilecek
+                  </span>
+                ) : (
+                  <span>
+                    Paylaşan:{" "}
+                    <strong className="text-teal-700 dark:text-teal-300">
+                      @{currentUser.username}
+                    </strong>
+                  </span>
+                )}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -454,7 +808,11 @@ export function NewPostModal({
                   ) : (
                     <>
                       <Sparkles className="h-4 w-4" />
-                      <span>Paylaş</span>
+                      <span>
+                        {visibility === "private"
+                          ? "Günlüğe Kaydet"
+                          : "Toplulukla Paylaş"}
+                      </span>
                     </>
                   )}
                 </button>

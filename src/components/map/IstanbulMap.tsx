@@ -27,6 +27,8 @@ import {
   User,
 } from "lucide-react";
 import {
+  EventLiveLocation,
+  GroupEvent,
   IettRoute,
   PlacePost,
   RailLine,
@@ -59,11 +61,17 @@ interface IstanbulMapProps {
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
+  activeEvent: GroupEvent | null;
+  eventDrawMode: "none" | "create" | "edit";
+  draftEventWaypoints: RouteWaypoint[];
+  liveLocations: EventLiveLocation[];
   onSelectPost: (postId: string) => void;
   onMapClickForRoute: (lat: number, lng: number) => void;
+  onMapClickForEventRoute: (lat: number, lng: number) => void;
   onAddPostAtLocation: (place: NominatimPlace) => void;
   onAddWaypointFromPlace: (place: NominatimPlace) => void;
   onConstructionNotice: (name: string) => void;
+  onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
 }
 
@@ -103,6 +111,20 @@ function createWaypointIcon(
   });
 }
 
+function createLiveAvatarIcon(username: string): L.DivIcon {
+  const initials = username.slice(0, 2).toUpperCase();
+  return L.divIcon({
+    className: "istanbul-custom-pin",
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -16],
+    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;">
+             <span class="pin-pulse" style="background:rgba(16,185,129,0.4);"></span>
+             <span style="position:relative;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:#10b981;color:#022c22;font-weight:800;font-size:10px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.45);">${initials}</span>
+           </div>`,
+  });
+}
+
 function createSearchIcon(): L.DivIcon {
   return L.divIcon({
     className: "istanbul-custom-pin",
@@ -127,9 +149,13 @@ interface MapControllerProps {
   transitItinerary: TransitItinerary | null;
   plannerMode: "transit" | "manual";
   routeMode: boolean;
+  eventDrawMode: "none" | "create" | "edit";
+  activeEvent: GroupEvent | null;
   markerRefs: React.MutableRefObject<Record<string, L.Marker | null>>;
   searchMarkerRef: React.MutableRefObject<L.Marker | null>;
   onMapClickForRoute: (lat: number, lng: number) => void;
+  onMapClickForEventRoute: (lat: number, lng: number) => void;
+  onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
 }
 
@@ -144,21 +170,30 @@ function MapController({
   transitItinerary,
   plannerMode,
   routeMode,
+  eventDrawMode,
+  activeEvent,
   markerRefs,
   searchMarkerRef,
   onMapClickForRoute,
+  onMapClickForEventRoute,
+  onViewportCenterChange,
   onResetViewRef,
 }: MapControllerProps) {
   const map = useMap();
 
   useMapEvents({
     click(e) {
-      if (routeMode) {
-        onMapClickForRoute(
-          Number(e.latlng.lat.toFixed(6)),
-          Number(e.latlng.lng.toFixed(6))
-        );
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lng = Number(e.latlng.lng.toFixed(6));
+      if (eventDrawMode !== "none") {
+        onMapClickForEventRoute(lat, lng);
+      } else if (routeMode) {
+        onMapClickForRoute(lat, lng);
       }
+    },
+    moveend() {
+      const c = map.getCenter();
+      onViewportCenterChange?.(c.lat, c.lng);
     },
   });
 
@@ -233,6 +268,15 @@ function MapController({
     }
   }, [map, transitItinerary, plannerMode]);
 
+  useEffect(() => {
+    if (!activeEvent || activeEvent.routeData.coordinates.length < 2) return;
+    map.fitBounds(activeEvent.routeData.coordinates, {
+      padding: [55, 55],
+      maxZoom: 15,
+      duration: 0.9,
+    });
+  }, [map, activeEvent]);
+
   return null;
 }
 
@@ -280,11 +324,17 @@ export default function IstanbulMap({
   routeData,
   searchedPlace,
   searchTick,
+  activeEvent,
+  eventDrawMode,
+  draftEventWaypoints,
+  liveLocations,
   onSelectPost,
   onMapClickForRoute,
+  onMapClickForEventRoute,
   onAddPostAtLocation,
   onAddWaypointFromPlace,
   onConstructionNotice,
+  onViewportCenterChange,
   onResetViewRef,
 }: IstanbulMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({});
@@ -338,7 +388,7 @@ export default function IstanbulMap({
         scrollWheelZoom
         zoomControl={false}
         className={`h-full w-full istanbul-map-container ${
-          routeMode ? "cursor-crosshair" : ""
+          routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""
         }`}
       >
         <TileLayer
@@ -357,9 +407,13 @@ export default function IstanbulMap({
           transitItinerary={transitItinerary}
           plannerMode={plannerMode}
           routeMode={routeMode}
+          eventDrawMode={eventDrawMode}
+          activeEvent={activeEvent}
           markerRefs={markerRefs}
           searchMarkerRef={searchMarkerRef}
           onMapClickForRoute={onMapClickForRoute}
+          onMapClickForEventRoute={onMapClickForEventRoute}
+          onViewportCenterChange={onViewportCenterChange}
           onResetViewRef={onResetViewRef}
         />
 
@@ -811,6 +865,104 @@ export default function IstanbulMap({
             </Marker>
           );
         })}
+
+        {/* AKTİF GRUP ETKİNLİĞİ ROTASI & TASLAK ÇİZİM */}
+        {eventDrawMode === "none" &&
+          activeEvent &&
+          activeEvent.routeData.coordinates.length >= 2 && (
+            <>
+              <Polyline
+                positions={activeEvent.routeData.coordinates}
+                pathOptions={{
+                  color: "#ec4899",
+                  weight: 6,
+                  opacity: 0.95,
+                }}
+              >
+                <Tooltip sticky>
+                  <span className="text-xs font-semibold">
+                    {activeEvent.title} · {activeEvent.routeData.distanceKm} km
+                  </span>
+                </Tooltip>
+              </Polyline>
+              {activeEvent.routeData.waypoints.map((wp, idx) => (
+                <Marker
+                  key={`ev-wp-${wp.id}`}
+                  position={[wp.lat, wp.lng]}
+                  icon={createWaypointIcon(
+                    idx === 0
+                      ? "A"
+                      : idx === activeEvent.routeData.waypoints.length - 1
+                      ? "B"
+                      : String(idx),
+                    idx === 0
+                      ? "start"
+                      : idx === activeEvent.routeData.waypoints.length - 1
+                      ? "end"
+                      : "mid"
+                  )}
+                  zIndexOffset={1250}
+                />
+              ))}
+            </>
+          )}
+
+        {eventDrawMode !== "none" && draftEventWaypoints.length > 0 && (
+          <>
+            {draftEventWaypoints.length >= 2 && (
+              <Polyline
+                positions={draftEventWaypoints.map((w) => [w.lat, w.lng])}
+                pathOptions={{
+                  color: "#f59e0b",
+                  weight: 5,
+                  opacity: 0.9,
+                  dashArray: "7 7",
+                }}
+              />
+            )}
+            {draftEventWaypoints.map((wp, idx) => (
+              <Marker
+                key={`draft-wp-${wp.id}`}
+                position={[wp.lat, wp.lng]}
+                icon={createWaypointIcon(
+                  idx === 0
+                    ? "A"
+                    : idx === draftEventWaypoints.length - 1
+                    ? "B"
+                    : String(idx),
+                  idx === 0
+                    ? "start"
+                    : idx === draftEventWaypoints.length - 1
+                    ? "end"
+                    : "mid"
+                )}
+                zIndexOffset={1280}
+              />
+            ))}
+          </>
+        )}
+
+        {/* GRUP ETKİNLİĞİ CANLI KATILIMCI KONUMLARI */}
+        {liveLocations.map((loc) => (
+          <Marker
+            key={`live-${loc.userId}`}
+            position={[loc.lat, loc.lng]}
+            icon={createLiveAvatarIcon(loc.username)}
+            zIndexOffset={1350}
+          >
+            <Tooltip permanent direction="top" offset={[0, -16]}>
+              <span className="text-[10px] font-bold">@{loc.username}</span>
+            </Tooltip>
+            <Popup className="istanbul-dark-popup" maxWidth={200}>
+              <div className="text-xs text-slate-900 dark:text-slate-100">
+                <p className="font-bold text-emerald-600 dark:text-emerald-300">
+                  ● Canlı Konum
+                </p>
+                <p className="font-semibold">@{loc.username}</p>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
 
         {/* Nominatim ile Aranan Konum Pini */}
         {searchedPlace && (

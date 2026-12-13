@@ -6,7 +6,23 @@ export type IstanbulDistrict =
   | "Balat"
   | "Beyoğlu"
   | "Ortaköy"
+  | "İstanbul Rota"
   | "Diğer";
+
+export type PostVisibility = "public" | "private";
+export type PostType = "memory" | "review" | "route";
+export type MediaKind = "image" | "video";
+
+export interface SharedRouteData {
+  waypoints: RouteWaypoint[];
+  steps: TransitRouteStep[];
+  totalDurationMin: number;
+  totalDistanceKm: number;
+  transferCount: number;
+  totalFareTry: number;
+  cardType: CardType;
+  usedLineCodes: string[];
+}
 
 export interface PostComment {
   id: string;
@@ -14,6 +30,9 @@ export interface PostComment {
   userId: string;
   username: string;
   content: string;
+  parentId: string | null;
+  upvotes: number;
+  routeRating: number | null;
   createdAt: string;
 }
 
@@ -24,6 +43,8 @@ export interface PlacePost {
   description: string;
   district: IstanbulDistrict | string;
   imageUrl: string;
+  mediaUrls?: string[];
+  mediaTypes?: MediaKind[];
   lat: number;
   lng: number;
   username: string;
@@ -32,6 +53,13 @@ export interface PlacePost {
   comments?: PostComment[];
   createdAt: string;
   transitTip?: string;
+  visibility: PostVisibility;
+  postType: PostType;
+  pros?: string[];
+  cons?: string[];
+  rating?: number | null;
+  routeData?: SharedRouteData | null;
+  communityId?: string | null;
   isMock?: boolean;
 }
 
@@ -40,11 +68,68 @@ export interface NewPostPayload {
   description: string;
   district: string;
   imageUrl: string;
-  imageFile?: File | null;
+  mediaFiles?: File[];
   lat: number;
   lng: number;
   username: string;
   transitTip?: string;
+  visibility: PostVisibility;
+  postType: PostType;
+  pros?: string[];
+  cons?: string[];
+  rating?: number | null;
+  routeData?: SharedRouteData | null;
+  communityId?: string | null;
+}
+
+export interface DirectMessage {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  createdAt: string;
+  rawCreatedAt?: string;
+}
+
+export interface Community {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  createdBy: string;
+  createdAt: string;
+  memberCount: number;
+  isMember: boolean;
+}
+
+export interface EventRouteData {
+  waypoints: RouteWaypoint[];
+  coordinates: [number, number][];
+  distanceKm: number;
+  durationMin: number;
+}
+
+export interface GroupEvent {
+  id: string;
+  communityId: string;
+  creatorId: string;
+  creatorUsername?: string;
+  title: string;
+  description: string;
+  status: "planned" | "active" | "completed";
+  routeData: EventRouteData;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface EventLiveLocation {
+  id?: string;
+  eventId: string;
+  userId: string;
+  username: string;
+  lat: number;
+  lng: number;
+  updatedAt: string;
 }
 
 export interface AuthUserProfile {
@@ -58,7 +143,14 @@ export interface RailLine {
   code: string;
   name: string;
   terminals: string;
-  type: "Metro" | "Tramvay" | "Marmaray" | "Füniküler" | "Teleferik" | "Metrobüs" | string;
+  type:
+    | "Metro"
+    | "Tramvay"
+    | "Marmaray"
+    | "Füniküler"
+    | "Teleferik"
+    | "Metrobüs"
+    | string;
   status: "active" | "construction";
   color: string;
   stationIds: string[];

@@ -5,6 +5,8 @@ import { useCallback, useState } from "react";
 import { AlertTriangle, Compass, X } from "lucide-react";
 import { getYandexMapsApiKey } from "@/lib/yandexMaps";
 import {
+  EventLiveLocation,
+  GroupEvent,
   IettRoute,
   PlacePost,
   RailLine,
@@ -61,11 +63,17 @@ interface DynamicIstanbulMapProps {
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
+  activeEvent: GroupEvent | null;
+  eventDrawMode: "none" | "create" | "edit";
+  draftEventWaypoints: RouteWaypoint[];
+  liveLocations: EventLiveLocation[];
   onSelectPost: (postId: string) => void;
   onMapClickForRoute: (lat: number, lng: number) => void;
+  onMapClickForEventRoute: (lat: number, lng: number) => void;
   onAddPostAtLocation: (place: NominatimPlace) => void;
   onAddWaypointFromPlace: (place: NominatimPlace) => void;
   onConstructionNotice: (name: string) => void;
+  onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
 }
 

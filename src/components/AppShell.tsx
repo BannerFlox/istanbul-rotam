@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookHeart,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -10,34 +11,63 @@ import {
   LogIn,
   LogOut,
   Map as MapIcon,
+  MessageSquare,
   Moon,
   Plus,
+  Radar,
   Route as RouteIcon,
   Sun,
+  Users,
 } from "lucide-react";
 import { mockPosts } from "@/data/mockPosts";
+import { playRouteUpdateChime } from "@/lib/audioAlert";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   fetchLivePosts,
   formatRelativeDate,
-  uploadPostImage,
+  uploadPostMedia,
 } from "@/lib/supabasePosts";
-import { findStepByStepTransitRoute } from "@/lib/transitRouter";
+import {
+  createCommunity,
+  createGroupEvent,
+  fetchCommunities,
+  fetchEventLiveLocations,
+  fetchGroupEvents,
+  mapGroupEvent,
+  toggleCommunityMembership,
+  updateGroupEventRoute,
+  upsertEventLiveLocation,
+} from "@/lib/supabaseSocial";
+import {
+  distanceMeters,
+  findStepByStepTransitRoute,
+} from "@/lib/transitRouter";
 import {
   AuthUserProfile,
   CardType,
+  Community,
+  EventLiveLocation,
+  EventRouteData,
+  GroupEvent,
   IettRoute,
+  MediaKind,
   MetrobusTierId,
   NewPostPayload,
   PlacePost,
+  PostVisibility,
   RailLine,
   RailNetworkData,
   RouteWaypoint,
+  SharedRouteData,
   ToastMessage,
   TransitVehicle,
 } from "@/types";
 import { AuthModal } from "@/components/auth/AuthModal";
-import { FeedSidebar } from "@/components/feed/FeedSidebar";
+import {
+  DiaryFilter,
+  FeedSidebar,
+  FeedTab,
+} from "@/components/feed/FeedSidebar";
 import { DynamicIstanbulMap } from "@/components/map/DynamicIstanbulMap";
 import { LayerControl } from "@/components/map/LayerControl";
 import {
@@ -46,6 +76,7 @@ import {
 } from "@/components/map/LocationSearch";
 import { NewPostModal } from "@/components/map/NewPostModal";
 import { RailLegend } from "@/components/map/RailLegend";
+import { DirectMessageModal } from "@/components/social/DirectMessageModal";
 import {
   CalculatedRouteData,
   RoutePlanner,
@@ -63,6 +94,10 @@ export function AppShell() {
   const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
+  // Topluluk vs Kişisel Günlük Sekmesi
+  const [feedTab, setFeedTab] = useState<FeedTab>("community");
+  const [diaryFilter, setDiaryFilter] = useState<DiaryFilter>("all");
+
   // Seçim, Filtre ve Modal Durumu
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectionTick, setSelectionTick] = useState(0);
@@ -70,6 +105,9 @@ export function AppShell() {
     "feed" | "map" | null
   >(null);
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(() => new Set());
+  const [upvotedCommentIds, setUpvotedCommentIds] = useState<Set<string>>(
+    () => new Set()
+  );
   const [activeDistrict, setActiveDistrict] = useState<string>("Tümü");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isNewPostModalOpen, setIsNewPostModalOpen] = useState(false);
@@ -78,9 +116,43 @@ export function AppShell() {
     lng: number;
     title?: string;
   } | null>(null);
+  const [newPostCommunityContext, setNewPostCommunityContext] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [mobileMode, setMobileMode] = useState<MobileViewMode>("peek");
 
-  // İBB Raylı Sistemler & İETT Ulaşım Katmanları (Varsayılan olarak aktif & yapım hatları şeffaf açık)
+  // Direkt Mesajlaşma (DM), Topluluklar & Canlı Grup Etkinlikleri
+  const [isDmOpen, setIsDmOpen] = useState(false);
+  const [dmRecipient, setDmRecipient] = useState<{
+    id?: string;
+    username: string;
+  } | null>(null);
+  const [communities, setCommunities] = useState<Community[]>([]);
+  const [selectedCommunity, setSelectedCommunity] = useState<Community | null>(
+    null
+  );
+  const [isLoadingCommunities, setIsLoadingCommunities] = useState(false);
+  const [events, setEvents] = useState<GroupEvent[]>([]);
+  const [activeEvent, setActiveEvent] = useState<GroupEvent | null>(null);
+  const [liveLocations, setLiveLocations] = useState<EventLiveLocation[]>([]);
+  const [isLiveTracking, setIsLiveTracking] = useState(false);
+  const [eventDrawMode, setEventDrawMode] = useState<
+    "none" | "create" | "edit"
+  >("none");
+  const [draftEventWaypoints, setDraftEventWaypoints] = useState<
+    RouteWaypoint[]
+  >([]);
+  const [isLoadingEvents, setIsLoadingEvents] = useState(false);
+  const lastLocationSyncRef = useRef<number>(0);
+
+  // Yakınlık Keşfi (300m içinde topluluğa açık anılar)
+  const [referenceCenter, setReferenceCenter] = useState<[number, number]>([
+    41.0082, 28.9784,
+  ]);
+  const [hasMovedForProximity, setHasMovedForProximity] = useState(false);
+
+  // İBB Raylı Sistemler & İETT Ulaşım Katmanları
   const [railNetwork, setRailNetwork] = useState<RailNetworkData | null>(null);
   const [showRailNetwork, setShowRailNetwork] = useState(true);
   const [showConstructionLines, setShowConstructionLines] = useState(true);
@@ -117,7 +189,6 @@ export function AppShell() {
     waypoints.length >= 2 &&
     routeResult?.key !== waypointsKey;
 
-  // Adım adım toplu taşıma rotası (Başlangıç A -> Varış B)
   const transitItinerary = useMemo(() => {
     if (plannerMode !== "transit" || !railNetwork || waypoints.length < 2) {
       return null;
@@ -176,7 +247,7 @@ export function AppShell() {
     );
   }, [notify]);
 
-  // Raylı Sistemler Ağ Haritası verisini yükle (hem harita hem rota rehberi için)
+  // Raylı Sistemler Ağ Haritası verisini yükle
   useEffect(() => {
     let active = true;
     fetch("/data/rail-network.json")
@@ -192,6 +263,17 @@ export function AppShell() {
     return () => {
       active = false;
     };
+  }, []);
+
+  // Toplulukları yükle
+  const loadCommunitiesList = useCallback(async (userId?: string | null) => {
+    setIsLoadingCommunities(true);
+    const list = await fetchCommunities(userId);
+    setCommunities(list);
+    setSelectedCommunity((prev) =>
+      prev ? list.find((c) => c.id === prev.id) ?? prev : null
+    );
+    setIsLoadingCommunities(false);
   }, []);
 
   // Gönderileri Supabase'den veya yedek mockPosts'tan yükle
@@ -246,9 +328,12 @@ export function AppShell() {
           email: sessionUser.email ?? "",
           username: resolvedUsername,
         });
-        await loadFeed(sessionUser.id);
+        await Promise.all([
+          loadFeed(sessionUser.id),
+          loadCommunitiesList(sessionUser.id),
+        ]);
       } else if (mounted) {
-        await loadFeed(null);
+        await Promise.all([loadFeed(null), loadCommunitiesList(null)]);
       }
     }
 
@@ -270,10 +355,15 @@ export function AppShell() {
             email: user.email ?? "",
             username: fallbackName,
           });
-          await loadFeed(user.id);
+          await Promise.all([
+            loadFeed(user.id),
+            loadCommunitiesList(user.id),
+          ]);
         } else {
           setCurrentUser(null);
-          await loadFeed(null);
+          setFeedTab("community");
+          setIsLiveTracking(false);
+          await Promise.all([loadFeed(null), loadCommunitiesList(null)]);
         }
       }
     );
@@ -282,7 +372,7 @@ export function AppShell() {
       mounted = false;
       authListener.subscription.unsubscribe();
     };
-  }, [loadFeed]);
+  }, [loadFeed, loadCommunitiesList]);
 
   // Gerçek zamanlı yorum dinleyicisi
   useEffect(() => {
@@ -292,7 +382,7 @@ export function AppShell() {
       .channel("public:comments-live")
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "comments" },
+        { event: "*", schema: "public", table: "comments" },
         async () => {
           await loadFeed(currentUser?.id ?? null);
         }
@@ -303,6 +393,113 @@ export function AppShell() {
       supabase.removeChannel(channel);
     };
   }, [isLiveFeed, currentUser?.id, loadFeed]);
+
+  // Seçili Grup Etkinliği Realtime Dinleyicisi (Canlı Konumlar + Lider Rota Güncelleme Bildirimi)
+  useEffect(() => {
+    const eventId = activeEvent?.id;
+    if (!isSupabaseConfigured || !eventId) return;
+
+    const channel = supabase
+      .channel(`event-realtime-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "event_live_locations",
+          filter: `event_id=eq.${eventId}`,
+        },
+        async () => {
+          const fresh = await fetchEventLiveLocations(eventId);
+          setLiveLocations(fresh);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "group_events",
+          filter: `id=eq.${eventId}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown>;
+          const updated = mapGroupEvent({
+            id: String(row.id ?? eventId),
+            community_id: String(row.community_id ?? activeEvent.communityId),
+            creator_id: String(row.creator_id ?? activeEvent.creatorId),
+            title: String(row.title ?? activeEvent.title),
+            description:
+              typeof row.description === "string" ? row.description : null,
+            route_data:
+              (row.route_data as EventRouteData | null | undefined) ?? null,
+            status: typeof row.status === "string" ? row.status : "active",
+            created_at:
+              typeof row.created_at === "string"
+                ? row.created_at
+                : activeEvent.createdAt,
+          });
+          updated.creatorUsername = activeEvent.creatorUsername;
+
+          setActiveEvent(updated);
+          setEvents((prev) =>
+            prev.map((ev) => (ev.id === updated.id ? updated : ev))
+          );
+
+          notify("info", "Etkinlik rotası lider tarafından güncellendi!");
+          playRouteUpdateChime();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [
+    activeEvent?.id,
+    activeEvent?.communityId,
+    activeEvent?.creatorId,
+    activeEvent?.creatorUsername,
+    activeEvent?.title,
+    activeEvent?.createdAt,
+    notify,
+  ]);
+
+  // Katılımcı Canlı Konum Takibi (navigator.geolocation.watchPosition -> event_live_locations)
+  useEffect(() => {
+    if (!isLiveTracking || !activeEvent?.id || !currentUser?.id) return;
+    if (!("geolocation" in navigator)) return;
+
+    const eventId = activeEvent.id;
+    const userId = currentUser.id;
+    lastLocationSyncRef.current = 0;
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const now = Date.now();
+        if (now - lastLocationSyncRef.current < 4000) return;
+        lastLocationSyncRef.current = now;
+
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+
+        const res = await upsertEventLiveLocation(eventId, userId, lat, lng);
+        if (res.ok) {
+          const fresh = await fetchEventLiveLocations(eventId);
+          setLiveLocations(fresh);
+        }
+      },
+      () => {
+        notify("error", "Canlı konum alınamadı. Konum iznini kontrol edin.");
+        setIsLiveTracking(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [isLiveTracking, activeEvent?.id, currentUser?.id, notify]);
 
   // Manuel karayolu modunda OSRM / Haversine hesapla
   useEffect(() => {
@@ -329,17 +526,50 @@ export function AppShell() {
     };
   }, [plannerMode, waypoints, vehicles, waypointsKey, notify]);
 
+  // Sekme (Topluluk vs Günlüğüm) ve Arama/İlçe filtreleri
+  const tabScopedPosts = useMemo(() => {
+    if (feedTab === "diary") {
+      if (!currentUser) return [];
+      const mine = posts.filter((p) => p.userId === currentUser.id);
+      if (diaryFilter === "public") {
+        return mine.filter((p) => p.visibility === "public");
+      }
+      if (diaryFilter === "private") {
+        return mine.filter((p) => p.visibility === "private");
+      }
+      if (diaryFilter === "review") {
+        return mine.filter((p) => p.postType === "review");
+      }
+      if (diaryFilter === "route") {
+        return mine.filter((p) => p.postType === "route");
+      }
+      return mine;
+    }
+
+    // Topluluk ve Topluluklar sekmelerinde yalnızca herkese açık gönderiler
+    return posts.filter((p) => p.visibility !== "private");
+  }, [posts, feedTab, diaryFilter, currentUser]);
+
+  const communityPosts = useMemo(() => {
+    if (!selectedCommunity) return [];
+    return posts.filter(
+      (p) => p.communityId === selectedCommunity.id && p.visibility !== "private"
+    );
+  }, [posts, selectedCommunity]);
+
   const allDistricts = useMemo(() => {
-    const unique = Array.from(new Set(posts.map((p) => p.district)));
+    const unique = Array.from(new Set(tabScopedPosts.map((p) => p.district)));
     return ["Tümü", ...unique];
-  }, [posts]);
+  }, [tabScopedPosts]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
-    return posts.filter((post) => {
-      const matchesDistrict =
-        activeDistrict === "Tümü" || post.district === activeDistrict;
-      if (!matchesDistrict) return false;
+    return tabScopedPosts.filter((post) => {
+      if (feedTab === "community") {
+        const matchesDistrict =
+          activeDistrict === "Tümü" || post.district === activeDistrict;
+        if (!matchesDistrict) return false;
+      }
       if (!q) return true;
       return (
         post.title.toLocaleLowerCase("tr-TR").includes(q) ||
@@ -348,7 +578,7 @@ export function AppShell() {
         post.username.toLocaleLowerCase("tr-TR").includes(q)
       );
     });
-  }, [posts, activeDistrict, searchQuery]);
+  }, [tabScopedPosts, feedTab, activeDistrict, searchQuery]);
 
   const filteredIettRoutes = useMemo(() => {
     const q = iettFilterCode.trim().toLocaleUpperCase("tr-TR");
@@ -359,6 +589,371 @@ export function AppShell() {
         r.name.toLocaleUpperCase("tr-TR").includes(q)
     );
   }, [iettRoutes, iettFilterCode]);
+
+  // 300m Yakınlık Keşfi Hesabı
+  const nearbyDistanceMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!hasMovedForProximity) return map;
+    const [refLat, refLng] = referenceCenter;
+    for (const post of filteredPosts) {
+      if (post.visibility !== "public") continue;
+      const d = distanceMeters(refLat, refLng, post.lat, post.lng);
+      if (d <= 300) {
+        map.set(post.id, d);
+      }
+    }
+    return map;
+  }, [filteredPosts, referenceCenter, hasMovedForProximity]);
+
+  const handleViewportCenterChange = useCallback((lat: number, lng: number) => {
+    setReferenceCenter([lat, lng]);
+    setHasMovedForProximity(true);
+  }, []);
+
+  const handleFeedTabChange = useCallback(
+    (tab: FeedTab) => {
+      if (tab === "diary" && !currentUser) {
+        notify("info", "Özel günlüğünüzü görmek için giriş yapmalısınız.");
+        setIsAuthModalOpen(true);
+        return;
+      }
+      setFeedTab(tab);
+      setActiveDistrict("Tümü");
+      if (tab === "communities" && communities.length === 0) {
+        void loadCommunitiesList(currentUser?.id ?? null);
+      }
+    },
+    [currentUser, notify, communities.length, loadCommunitiesList]
+  );
+
+  // Direkt Mesajlaşma (DM) açma
+  const handleMessageUser = useCallback(
+    (userId: string | undefined, username: string) => {
+      if (!currentUser) {
+        notify("info", "Direkt mesaj göndermek için lütfen giriş yapın.");
+        setIsAuthModalOpen(true);
+        return;
+      }
+      if (userId && userId === currentUser.id) {
+        notify("info", "Kendinize mesaj gönderemezsiniz.");
+        return;
+      }
+      setDmRecipient({ id: userId, username });
+      setIsDmOpen(true);
+    },
+    [currentUser, notify]
+  );
+
+  // Topluluk seçimi & etkinlik yükleme
+  const handleSelectCommunity = useCallback(
+    async (community: Community | null) => {
+      setSelectedCommunity(community);
+      setEvents([]);
+      setActiveEvent(null);
+      setLiveLocations([]);
+      setIsLiveTracking(false);
+      setEventDrawMode("none");
+      setDraftEventWaypoints([]);
+      if (!community) return;
+
+      setIsLoadingEvents(true);
+      const list = await fetchGroupEvents(community.id);
+      setEvents(list);
+      setIsLoadingEvents(false);
+    },
+    []
+  );
+
+  // Yeni Topluluk Oluşturma
+  const handleCreateCommunity = useCallback(
+    async (name: string, description: string): Promise<boolean> => {
+      if (!currentUser) {
+        notify("info", "Topluluk oluşturmak için giriş yapmalısınız.");
+        setIsAuthModalOpen(true);
+        return false;
+      }
+      const res = await createCommunity(currentUser, name, description);
+      if (!res.community) {
+        notify("error", res.error || "Topluluk oluşturulamadı.");
+        return false;
+      }
+      const created = res.community;
+      setCommunities((prev) => [created, ...prev]);
+      notify("success", `r/${created.name} topluluğu oluşturuldu!`);
+      await handleSelectCommunity(created);
+      return true;
+    },
+    [currentUser, notify, handleSelectCommunity]
+  );
+
+  // Topluluğa Katıl / Ayrıl
+  const handleToggleJoinCommunity = useCallback(
+    async (community: Community) => {
+      if (!currentUser) {
+        notify("info", "Topluluğa katılmak için giriş yapmalısınız.");
+        setIsAuthModalOpen(true);
+        return;
+      }
+      const currentlyMember = Boolean(community.isMember);
+      const res = await toggleCommunityMembership(
+        community.id,
+        currentUser.id,
+        currentlyMember
+      );
+      if (!res.ok) {
+        notify("error", res.error || "Üyelik güncellenemedi.");
+        return;
+      }
+      const nextMember = !currentlyMember;
+      const delta = nextMember ? 1 : -1;
+      setCommunities((prev) =>
+        prev.map((c) =>
+          c.id === community.id
+            ? {
+                ...c,
+                isMember: nextMember,
+                memberCount: Math.max(0, c.memberCount + delta),
+              }
+            : c
+        )
+      );
+      setSelectedCommunity((prev) =>
+        prev && prev.id === community.id
+          ? {
+              ...prev,
+              isMember: nextMember,
+              memberCount: Math.max(0, prev.memberCount + delta),
+            }
+          : prev
+      );
+      notify(
+        "success",
+        nextMember
+          ? `r/${community.name} topluluğuna katıldınız!`
+          : `r/${community.name} topluluğundan ayrıldınız.`
+      );
+    },
+    [currentUser, notify]
+  );
+
+  // Topluluk içinde yeni gönderi modalını açma
+  const handleOpenNewPostForCommunity = useCallback(
+    (community: Community) => {
+      if (!currentUser) {
+        notify("info", "Toplulukta paylaşım yapmak için lütfen giriş yapın.");
+        setIsAuthModalOpen(true);
+        return;
+      }
+      setNewPostCommunityContext({ id: community.id, name: community.name });
+      setNewPostPrefill(null);
+      setIsNewPostModalOpen(true);
+    },
+    [currentUser, notify]
+  );
+
+  // Grup Etkinliği Rota Çizimi & Düzenleme
+  const handleStartEventRouteDraw = useCallback(
+    (mode: "create" | "edit", event?: GroupEvent) => {
+      if (!currentUser) {
+        notify("info", "Etkinlik yönetmek için giriş yapmalısınız.");
+        setIsAuthModalOpen(true);
+        return;
+      }
+      setRouteMode(false);
+      if (mode === "edit" && event) {
+        if (event.creatorId !== currentUser.id) {
+          notify("error", "Sadece etkinlik lideri rotayı düzenleyebilir.");
+          return;
+        }
+        setActiveEvent(event);
+        setDraftEventWaypoints(event.routeData.waypoints ?? []);
+        setEventDrawMode("edit");
+        setMobileMode("map");
+        notify(
+          "info",
+          "Rota düzenleme modu açık: Haritadan yeni durak ekleyebilir veya mevcut durakları silebilirsiniz."
+        );
+        return;
+      }
+
+      setDraftEventWaypoints([]);
+      setEventDrawMode("create");
+      setMobileMode("map");
+      notify(
+        "info",
+        "Etkinlik rotası çizimi açık: Haritaya tıklayarak Başlangıç, Ara Duraklar ve Bitiş noktalarını işaretleyin."
+      );
+    },
+    [currentUser, notify]
+  );
+
+  const handleCancelEventRouteDraw = useCallback(() => {
+    setEventDrawMode("none");
+    setDraftEventWaypoints([]);
+  }, []);
+
+  const handleMapClickForEventRoute = useCallback((lat: number, lng: number) => {
+    setDraftEventWaypoints((prev) => {
+      const idx = prev.length;
+      const label = idx === 0 ? "Başlangıç" : `Durak ${idx}`;
+      return [
+        ...prev,
+        {
+          id: `ewp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          label,
+          lat,
+          lng,
+        },
+      ];
+    });
+  }, []);
+
+  const buildEventRouteData = useCallback(
+    async (wps: RouteWaypoint[]): Promise<EventRouteData> => {
+      const labeled = wps.map((wp, idx) => ({
+        ...wp,
+        label:
+          idx === 0
+            ? "Başlangıç"
+            : idx === wps.length - 1
+            ? "Bitiş"
+            : `Ara Durak ${idx}`,
+      }));
+      const res = await fetchOsrmRoute(labeled, ["walk"]);
+      return {
+        waypoints: labeled,
+        coordinates: res.coordinates,
+        distanceKm: res.distanceKm,
+        durationMin: Math.max(1, Math.round(res.durationSeconds / 60)),
+      };
+    },
+    []
+  );
+
+  const handleSaveNewEvent = useCallback(
+    async (title: string, description: string): Promise<boolean> => {
+      if (!currentUser || !selectedCommunity) return false;
+      if (draftEventWaypoints.length < 2) {
+        notify("error", "Haritada en az Başlangıç ve Bitiş noktası seçmelisiniz.");
+        return false;
+      }
+
+      const routeData = await buildEventRouteData(draftEventWaypoints);
+      const res = await createGroupEvent({
+        communityId: selectedCommunity.id,
+        creatorId: currentUser.id,
+        creatorUsername: currentUser.username,
+        title,
+        description,
+        routeData,
+      });
+
+      if (!res.event) {
+        notify("error", res.error || "Etkinlik oluşturulamadı.");
+        return false;
+      }
+
+      const created = res.event;
+      setEvents((prev) => [created, ...prev]);
+      setActiveEvent(created);
+      setEventDrawMode("none");
+      setDraftEventWaypoints([]);
+      setMobileMode("map");
+      notify("success", `"${created.title}" etkinliği haritada yayınlandı!`);
+      return true;
+    },
+    [
+      currentUser,
+      selectedCommunity,
+      draftEventWaypoints,
+      buildEventRouteData,
+      notify,
+    ]
+  );
+
+  const handleSaveUpdatedEventRoute = useCallback(async (): Promise<boolean> => {
+    if (!currentUser || !activeEvent) return false;
+    if (activeEvent.creatorId !== currentUser.id) {
+      notify("error", "Bu rotayı yalnızca etkinliği oluşturan lider güncelleyebilir.");
+      return false;
+    }
+    if (draftEventWaypoints.length < 2) {
+      notify("error", "Rota için en az 2 nokta seçilmelidir.");
+      return false;
+    }
+
+    const routeData = await buildEventRouteData(draftEventWaypoints);
+    const res = await updateGroupEventRoute(activeEvent.id, routeData);
+    if (!res.ok) {
+      notify("error", res.error || "Etkinlik rotası güncellenemedi.");
+      return false;
+    }
+
+    const updatedEvent: GroupEvent = { ...activeEvent, routeData };
+    setActiveEvent(updatedEvent);
+    setEvents((prev) =>
+      prev.map((ev) => (ev.id === updatedEvent.id ? updatedEvent : ev))
+    );
+    setEventDrawMode("none");
+    setDraftEventWaypoints([]);
+    notify(
+      "success",
+      "Etkinlik rotası güncellendi ve tüm katılımcılara bildirim gönderildi!"
+    );
+    return true;
+  }, [
+    currentUser,
+    activeEvent,
+    draftEventWaypoints,
+    buildEventRouteData,
+    notify,
+  ]);
+
+  const handleSelectEvent = useCallback(async (event: GroupEvent | null) => {
+    setActiveEvent(event);
+    setIsLiveTracking(false);
+    setLiveLocations([]);
+    setEventDrawMode("none");
+    setDraftEventWaypoints([]);
+    if (!event) return;
+
+    setMobileMode("map");
+    const locs = await fetchEventLiveLocations(event.id);
+    setLiveLocations(locs);
+  }, []);
+
+  const handleToggleLiveTracking = useCallback(
+    async (event: GroupEvent) => {
+      if (!currentUser) {
+        notify("info", "Canlı konum paylaşmak için giriş yapmalısınız.");
+        setIsAuthModalOpen(true);
+        return;
+      }
+      if (!("geolocation" in navigator)) {
+        notify("error", "Tarayıcınız canlı konum servisini desteklemiyor.");
+        return;
+      }
+
+      if (activeEvent?.id !== event.id) {
+        setActiveEvent(event);
+        setLiveLocations(await fetchEventLiveLocations(event.id));
+        setIsLiveTracking(true);
+        setMobileMode("map");
+        notify("success", `"${event.title}" için canlı konum takibi açıldı!`);
+        return;
+      }
+
+      const next = !isLiveTracking;
+      setIsLiveTracking(next);
+      if (next) {
+        setMobileMode("map");
+        notify("success", "Canlı konumunuz grup haritasında paylaşılıyor.");
+      } else {
+        notify("info", "Canlı konum paylaşımı durduruldu.");
+      }
+    },
+    [currentUser, activeEvent?.id, isLiveTracking, notify]
+  );
 
   const handleToggleRail = useCallback(async () => {
     if (!showRailNetwork && !railNetwork) {
@@ -415,6 +1010,7 @@ export function AppShell() {
   const handleSignOut = useCallback(async () => {
     await supabase.auth.signOut();
     setCurrentUser(null);
+    setFeedTab("community");
     notify("info", "Oturumunuz kapatıldı.");
   }, [notify]);
 
@@ -493,13 +1089,19 @@ export function AppShell() {
     [posts, currentUser, likedPostIds, notify, loadFeed]
   );
 
+  // Reddit tarzı iç içe yorum & rota puanı ekleme
   const handleAddComment = useCallback(
-    async (postId: string, content: string): Promise<boolean> => {
+    async (
+      postId: string,
+      content: string,
+      parentId: string | null = null,
+      routeRating: number | null = null
+    ): Promise<boolean> => {
       const targetPost = posts.find((p) => p.id === postId);
       if (!targetPost) return false;
 
       if (!currentUser) {
-        notify("info", "Yorum yazmak için lütfen giriş yapın.");
+        notify("info", "Yorum veya yanıt yazmak için lütfen giriş yapın.");
         setIsAuthModalOpen(true);
         return false;
       }
@@ -511,6 +1113,10 @@ export function AppShell() {
             post_id: postId,
             user_id: currentUser.id,
             content,
+            comment_text: content,
+            parent_id: parentId,
+            upvotes: 0,
+            route_rating: routeRating,
           })
           .select("id, created_at")
           .single();
@@ -533,6 +1139,9 @@ export function AppShell() {
                       userId: currentUser.id,
                       username: currentUser.username,
                       content,
+                      parentId,
+                      upvotes: 0,
+                      routeRating,
                       createdAt: formatRelativeDate(data?.created_at),
                     },
                   ],
@@ -540,7 +1149,7 @@ export function AppShell() {
               : p
           )
         );
-        notify("success", "Yorumunuz eklendi.");
+        notify("success", parentId ? "Yanıtınız eklendi." : "Yorumunuz eklendi.");
         return true;
       }
 
@@ -557,6 +1166,9 @@ export function AppShell() {
                     userId: currentUser.id,
                     username: currentUser.username,
                     content,
+                    parentId,
+                    upvotes: 0,
+                    routeRating,
                     createdAt: "Az önce",
                   },
                 ],
@@ -564,12 +1176,59 @@ export function AppShell() {
             : p
         )
       );
-      notify("success", "Yorumunuz eklendi.");
+      notify("success", parentId ? "Yanıtınız eklendi." : "Yorumunuz eklendi.");
       return true;
     },
     [posts, currentUser, notify]
   );
 
+  // Yorum yukarı oy (Upvote)
+  const handleUpvoteComment = useCallback(
+    async (postId: string, commentId: string) => {
+      const targetPost = posts.find((p) => p.id === postId);
+      const targetComment = targetPost?.comments?.find(
+        (c) => c.id === commentId
+      );
+      if (!targetPost || !targetComment) return;
+
+      const alreadyUpvoted = upvotedCommentIds.has(commentId);
+      const delta = alreadyUpvoted ? -1 : 1;
+      const nextUpvotes = Math.max(0, targetComment.upvotes + delta);
+
+      setUpvotedCommentIds((prev) => {
+        const next = new Set(prev);
+        if (alreadyUpvoted) next.delete(commentId);
+        else next.add(commentId);
+        return next;
+      });
+
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                comments: (p.comments ?? []).map((c) =>
+                  c.id === commentId ? { ...c, upvotes: nextUpvotes } : c
+                ),
+              }
+            : p
+        )
+      );
+
+      if (!targetPost.isMock && isSupabaseConfigured) {
+        const { error } = await supabase
+          .from("comments")
+          .update({ upvotes: nextUpvotes })
+          .eq("id", commentId);
+        if (error) {
+          notify("error", "Oy güncellenemedi.");
+        }
+      }
+    },
+    [posts, upvotedCommentIds, notify]
+  );
+
+  // Çoklu Medya, Görünürlük & Değerlendirme ile Gönderi Oluşturma
   const handleCreatePost = useCallback(
     async (payload: NewPostPayload): Promise<boolean> => {
       if (!currentUser) {
@@ -577,22 +1236,29 @@ export function AppShell() {
         return false;
       }
 
-      let finalImageUrl = payload.imageUrl;
+      const uploadedUrls: string[] = [];
+      const uploadedTypes: MediaKind[] = [];
 
-      if (payload.imageFile) {
-        const uploadRes = await uploadPostImage(
-          payload.imageFile,
-          currentUser.id
-        );
-        if (!uploadRes.publicUrl) {
-          notify(
-            "error",
-            `Fotoğraf yüklenemedi: ${uploadRes.error || "Storage hatası"}`
-          );
-          return false;
+      if (payload.mediaFiles && payload.mediaFiles.length > 0) {
+        for (const file of payload.mediaFiles) {
+          const uploadRes = await uploadPostMedia(file, currentUser.id);
+          if (!uploadRes.publicUrl) {
+            notify(
+              "error",
+              `Medya yüklenemedi: ${uploadRes.error || "Storage hatası"}`
+            );
+            return false;
+          }
+          uploadedUrls.push(uploadRes.publicUrl);
+          uploadedTypes.push(uploadRes.mediaType);
         }
-        finalImageUrl = uploadRes.publicUrl;
       }
+
+      const firstImageIndex = uploadedTypes.indexOf("image");
+      const finalImageUrl =
+        firstImageIndex >= 0
+          ? uploadedUrls[firstImageIndex]
+          : payload.imageUrl || "/images/places/default.svg";
 
       const { data: inserted, error } = await supabase
         .from("posts")
@@ -602,8 +1268,18 @@ export function AppShell() {
           description: payload.description,
           district: payload.district,
           image_url: finalImageUrl,
+          media_urls: uploadedUrls,
+          media_types: uploadedTypes,
           latitude: payload.lat,
           longitude: payload.lng,
+          transit_hint: payload.transitTip ?? null,
+          visibility: payload.visibility,
+          post_type: payload.postType,
+          pros: payload.pros ?? [],
+          cons: payload.cons ?? [],
+          rating: payload.rating ?? null,
+          route_data: payload.routeData ?? null,
+          community_id: payload.communityId ?? null,
         })
         .select("id, created_at")
         .single();
@@ -620,6 +1296,9 @@ export function AppShell() {
         description: payload.description,
         district: payload.district,
         imageUrl: finalImageUrl,
+        mediaUrls: uploadedUrls.length > 0 ? uploadedUrls : [finalImageUrl],
+        mediaTypes:
+          uploadedTypes.length > 0 ? uploadedTypes : ["image"],
         lat: payload.lat,
         lng: payload.lng,
         username: currentUser.username,
@@ -628,6 +1307,13 @@ export function AppShell() {
         comments: [],
         createdAt: formatRelativeDate(inserted?.created_at),
         transitTip: payload.transitTip,
+        visibility: payload.visibility,
+        postType: payload.postType,
+        pros: payload.pros ?? [],
+        cons: payload.cons ?? [],
+        rating: payload.rating ?? null,
+        routeData: payload.routeData ?? null,
+        communityId: payload.communityId ?? null,
         isMock: false,
       };
 
@@ -635,17 +1321,82 @@ export function AppShell() {
         isLiveFeed ? [createdPost, ...prev] : [createdPost]
       );
       setIsLiveFeed(true);
+      if (payload.visibility === "private") {
+        setFeedTab("diary");
+      }
       setActiveDistrict("Tümü");
       setSearchQuery("");
       setSelectedPostId(createdPost.id);
       setLastSelectionSource("feed");
       setSelectionTick((prev) => prev + 1);
       setNewPostPrefill(null);
+      setNewPostCommunityContext(null);
 
-      notify("success", "Deneyiminiz haritaya ve canlı akışa eklendi!");
+      notify(
+        "success",
+        payload.visibility === "private"
+          ? "Anınız özel günlüğünüze kaydedildi!"
+          : payload.communityId
+          ? "Paylaşımınız topluluk akışına ve haritaya eklendi!"
+          : "Paylaşımınız topluluk haritasına eklendi!"
+      );
       return true;
     },
     [currentUser, isLiveFeed, notify]
+  );
+
+  // Rota Paylaşımı (post_type: 'route')
+  const handleShareRoute = useCallback(
+    async ({
+      title,
+      description,
+      visibility,
+      routeData: sharedRoute,
+    }: {
+      title: string;
+      description: string;
+      visibility: PostVisibility;
+      routeData: SharedRouteData;
+    }): Promise<boolean> => {
+      if (!currentUser) {
+        notify("info", "Rotayı paylaşmak için lütfen giriş yapın.");
+        setIsAuthModalOpen(true);
+        return false;
+      }
+      const origin = sharedRoute.waypoints[0];
+      if (!origin) return false;
+
+      return handleCreatePost({
+        title,
+        description,
+        district: "İstanbul Rota",
+        imageUrl: "/images/places/default.svg",
+        lat: origin.lat,
+        lng: origin.lng,
+        username: currentUser.username,
+        transitTip:
+          sharedRoute.usedLineCodes.length > 0
+            ? `${sharedRoute.usedLineCodes.join(" → ")} · ${sharedRoute.totalDurationMin} dk`
+            : undefined,
+        visibility,
+        postType: "route",
+        routeData: sharedRoute,
+      });
+    },
+    [currentUser, handleCreatePost, notify]
+  );
+
+  // Paylaşılan Rotayı Haritada Açma
+  const handleLoadSharedRoute = useCallback(
+    (sharedRoute: SharedRouteData, title: string) => {
+      setRouteMode(true);
+      setPlannerMode("transit");
+      setWaypoints(sharedRoute.waypoints);
+      setCardType(sharedRoute.cardType || "tam");
+      setMobileMode("map");
+      notify("info", `"${title}" haritada rota rehberine yüklendi.`);
+    },
+    [notify]
   );
 
   const handleOpenNewPost = useCallback(() => {
@@ -654,6 +1405,7 @@ export function AppShell() {
       setIsAuthModalOpen(true);
       return;
     }
+    setNewPostCommunityContext(null);
     setNewPostPrefill(null);
     setIsNewPostModalOpen(true);
   }, [currentUser, notify]);
@@ -701,6 +1453,8 @@ export function AppShell() {
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
+        setReferenceCenter([lat, lng]);
+        setHasMovedForProximity(true);
         setWaypoints((prev) => [
           {
             id: `wp-gps-${Date.now()}`,
@@ -713,7 +1467,10 @@ export function AppShell() {
         notify("success", "Mevcut konumunuz başlangıç noktası olarak eklendi.");
       },
       () => {
-        notify("error", "Konum izni alınamadı. Haritadan veya semt listesinden seçebilirsiniz.");
+        notify(
+          "error",
+          "Konum izni alınamadı. Haritadan veya semt listesinden seçebilirsiniz."
+        );
       },
       { enableHighAccuracy: true, timeout: 7000 }
     );
@@ -802,6 +1559,8 @@ export function AppShell() {
   const constructionLineCount =
     railNetwork?.lines.filter((l) => l.status === "construction").length ?? 0;
 
+  const nearbyCount = nearbyDistanceMap.size;
+
   const drawerHeightClass =
     mobileMode === "full"
       ? "h-[82dvh]"
@@ -811,25 +1570,59 @@ export function AppShell() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900 lg:flex dark:bg-slate-950 dark:text-slate-100">
-      {/* Sol Panel (%35 Masaüstü) - Kaydırılabilir Sosyal Akış */}
+      {/* Sol Panel (%35 Masaüstü) - Kaydırılabilir Sosyal Akış, Topluluklar & Günlüğüm */}
       <div className="hidden h-full border-r border-slate-200 lg:block lg:w-[35%] dark:border-slate-800/90">
         <FeedSidebar
           posts={filteredPosts}
           isLoading={isLoadingPosts}
           isLiveFeed={isLiveFeed}
           currentUser={currentUser}
+          feedTab={feedTab}
+          diaryFilter={diaryFilter}
+          nearbyDistanceMap={nearbyDistanceMap}
           allDistricts={allDistricts}
           activeDistrict={activeDistrict}
           searchQuery={searchQuery}
           selectedPostId={selectedPostId}
           lastSelectionSource={lastSelectionSource}
           likedPostIds={likedPostIds}
+          upvotedCommentIds={upvotedCommentIds}
+          communities={communities}
+          selectedCommunity={selectedCommunity}
+          communityPosts={communityPosts}
+          events={events}
+          activeEvent={activeEvent}
+          liveLocations={liveLocations}
+          isLiveTracking={isLiveTracking}
+          eventDrawMode={eventDrawMode}
+          draftEventWaypoints={draftEventWaypoints}
+          isLoadingCommunities={isLoadingCommunities}
+          isLoadingEvents={isLoadingEvents}
+          onFeedTabChange={handleFeedTabChange}
+          onDiaryFilterChange={setDiaryFilter}
           onDistrictChange={setActiveDistrict}
           onSearchChange={setSearchQuery}
           onSelectPost={handleSelectFromFeed}
           onToggleLike={handleToggleLike}
           onAddComment={handleAddComment}
+          onUpvoteComment={handleUpvoteComment}
           onRouteToPost={handleRouteToPost}
+          onLoadSharedRoute={handleLoadSharedRoute}
+          onMessageUser={handleMessageUser}
+          onSelectCommunity={handleSelectCommunity}
+          onCreateCommunity={handleCreateCommunity}
+          onToggleJoinCommunity={handleToggleJoinCommunity}
+          onOpenNewPostForCommunity={handleOpenNewPostForCommunity}
+          onStartEventRouteDraw={handleStartEventRouteDraw}
+          onCancelEventRouteDraw={handleCancelEventRouteDraw}
+          onRemoveDraftWaypoint={(id) =>
+            setDraftEventWaypoints((prev) => prev.filter((wp) => wp.id !== id))
+          }
+          onClearDraftWaypoints={() => setDraftEventWaypoints([])}
+          onSaveNewEvent={handleSaveNewEvent}
+          onSaveUpdatedEventRoute={handleSaveUpdatedEventRoute}
+          onSelectEvent={handleSelectEvent}
+          onToggleLiveTracking={handleToggleLiveTracking}
           onOpenAuth={() => setIsAuthModalOpen(true)}
           onSignOut={handleSignOut}
         />
@@ -853,22 +1646,28 @@ export function AppShell() {
           waypoints={waypoints}
           transitItinerary={transitItinerary}
           routeData={routeData}
+          activeEvent={activeEvent}
+          eventDrawMode={eventDrawMode}
+          draftEventWaypoints={draftEventWaypoints}
+          liveLocations={liveLocations}
           searchedPlace={searchedPlace}
           searchTick={searchTick}
           onSelectPost={handleSelectFromMap}
           onMapClickForRoute={handleAddWaypointFromMap}
+          onMapClickForEventRoute={handleMapClickForEventRoute}
           onAddPostAtLocation={handleAddPostAtLocation}
           onAddWaypointFromPlace={handleAddWaypointFromPlace}
           onConstructionNotice={(name) =>
             notify("info", `${name}: Yapımı Devam Ediyor (Henüz Açılmadı).`)
           }
+          onViewportCenterChange={handleViewportCenterChange}
           onResetViewRef={handleRegisterResetView}
         />
 
         {/* Üst Harita Araç Çubuğu */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] flex flex-col gap-2 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* Sol: Mobil Marka & Giriş + Nominatim Arama */}
+            {/* Sol: Mobil Marka & Giriş + Günlüğüm + Nominatim Arama */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 shadow-lg backdrop-blur-md lg:hidden dark:border-slate-800/90 dark:bg-slate-950/85">
                 <Compass className="h-4 w-4 text-teal-600 dark:text-teal-400" />
@@ -877,15 +1676,52 @@ export function AppShell() {
                 </span>
               </div>
 
+              <button
+                type="button"
+                onClick={() => {
+                  handleFeedTabChange(
+                    feedTab === "communities" ? "community" : "communities"
+                  );
+                  setMobileMode("peek");
+                }}
+                className={`inline-flex items-center gap-1 rounded-2xl border px-2.5 py-2 text-[11px] font-semibold shadow-lg backdrop-blur-md lg:hidden ${
+                  feedTab === "communities"
+                    ? "border-teal-600 bg-teal-600 text-white"
+                    : "border-slate-200 bg-white/90 text-teal-700 dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-teal-200"
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>Topluluklar</span>
+              </button>
+
               {currentUser ? (
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 text-[11px] font-medium text-teal-700 shadow-lg backdrop-blur-md lg:hidden dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-teal-200"
-                >
-                  <span>@{currentUser.username}</span>
-                  <LogOut className="h-3.5 w-3.5 text-rose-500 dark:text-rose-300" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleFeedTabChange(
+                        feedTab === "diary" ? "community" : "diary"
+                      );
+                      setMobileMode("peek");
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-2xl border px-2.5 py-2 text-[11px] font-semibold shadow-lg backdrop-blur-md lg:hidden ${
+                      feedTab === "diary"
+                        ? "border-amber-500 bg-amber-500 text-slate-950"
+                        : "border-slate-200 bg-white/90 text-teal-700 dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-teal-200"
+                    }`}
+                  >
+                    <BookHeart className="h-3.5 w-3.5" />
+                    <span>Günlüğüm</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    aria-label="Çıkış Yap"
+                    className="inline-flex items-center rounded-2xl border border-slate-200 bg-white/90 p-2 text-rose-500 shadow-lg backdrop-blur-md lg:hidden dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-rose-300"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
@@ -905,8 +1741,26 @@ export function AppShell() {
               </div>
             </div>
 
-            {/* Sağ: Tema Değiştirici, Merkez, Katmanlar, Rota Oluştur, Yeni Deneyim Paylaş */}
+            {/* Sağ: Mesajlar, Tema Değiştirici, Merkez, Katmanlar, Rota Oluştur, Yeni Deneyim Paylaş */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!currentUser) {
+                    notify("info", "Direkt mesajları açmak için giriş yapın.");
+                    setIsAuthModalOpen(true);
+                    return;
+                  }
+                  setDmRecipient(null);
+                  setIsDmOpen(true);
+                }}
+                title="Direkt Mesajlar (DM)"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 text-xs font-medium text-indigo-700 shadow-lg backdrop-blur-md transition-colors hover:border-indigo-300 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-indigo-300 dark:hover:border-slate-700 dark:hover:bg-slate-900"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span className="hidden xl:inline">Mesajlar</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleToggleTheme}
@@ -990,6 +1844,18 @@ export function AppShell() {
               onError={(msg) => notify("error", msg)}
             />
           </div>
+
+          {/* Harita Üstü 300m Yakınlık Keşfi Rozeti */}
+          {nearbyCount > 0 && feedTab === "community" && (
+            <div className="pointer-events-auto self-start rounded-full border border-emerald-500/40 bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 shadow-lg backdrop-blur-md dark:bg-slate-950/90 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1.5">
+                <Radar className="h-3.5 w-3.5 text-emerald-500" />
+                <span>
+                  Bu bölgede (300m içinde) {nearbyCount} açık topluluk anısı bulundu
+                </span>
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Yüzen Rota Planlayıcı Paneli (Sol Alt) */}
@@ -1025,6 +1891,7 @@ export function AppShell() {
               }
               onSetOriginPreset={handleSetOriginPreset}
               onUseCurrentLocation={handleUseCurrentLocation}
+              onShareRoute={handleShareRoute}
             />
           </div>
         )}
@@ -1067,7 +1934,11 @@ export function AppShell() {
             </span>
             <div>
               <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                Deneyim Akışı ({filteredPosts.length})
+                {feedTab === "diary"
+                  ? `Günlüğüm (${filteredPosts.length})`
+                  : feedTab === "communities"
+                  ? `Topluluklar (${communities.length})`
+                  : `Deneyim Akışı (${filteredPosts.length})`}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {mobileMode === "map"
@@ -1116,18 +1987,54 @@ export function AppShell() {
               isLoading={isLoadingPosts}
               isLiveFeed={isLiveFeed}
               currentUser={currentUser}
+              feedTab={feedTab}
+              diaryFilter={diaryFilter}
+              nearbyDistanceMap={nearbyDistanceMap}
               allDistricts={allDistricts}
               activeDistrict={activeDistrict}
               searchQuery={searchQuery}
               selectedPostId={selectedPostId}
               lastSelectionSource={lastSelectionSource}
               likedPostIds={likedPostIds}
+              upvotedCommentIds={upvotedCommentIds}
+              communities={communities}
+              selectedCommunity={selectedCommunity}
+              communityPosts={communityPosts}
+              events={events}
+              activeEvent={activeEvent}
+              liveLocations={liveLocations}
+              isLiveTracking={isLiveTracking}
+              eventDrawMode={eventDrawMode}
+              draftEventWaypoints={draftEventWaypoints}
+              isLoadingCommunities={isLoadingCommunities}
+              isLoadingEvents={isLoadingEvents}
+              onFeedTabChange={handleFeedTabChange}
+              onDiaryFilterChange={setDiaryFilter}
               onDistrictChange={setActiveDistrict}
               onSearchChange={setSearchQuery}
               onSelectPost={handleSelectFromFeed}
               onToggleLike={handleToggleLike}
               onAddComment={handleAddComment}
+              onUpvoteComment={handleUpvoteComment}
               onRouteToPost={handleRouteToPost}
+              onLoadSharedRoute={handleLoadSharedRoute}
+              onMessageUser={handleMessageUser}
+              onSelectCommunity={handleSelectCommunity}
+              onCreateCommunity={handleCreateCommunity}
+              onToggleJoinCommunity={handleToggleJoinCommunity}
+              onOpenNewPostForCommunity={handleOpenNewPostForCommunity}
+              onStartEventRouteDraw={handleStartEventRouteDraw}
+              onCancelEventRouteDraw={handleCancelEventRouteDraw}
+              onRemoveDraftWaypoint={(id) =>
+                setDraftEventWaypoints((prev) =>
+                  prev.filter((wp) => wp.id !== id)
+                )
+              }
+              onClearDraftWaypoints={() => setDraftEventWaypoints([])}
+              onSaveNewEvent={handleSaveNewEvent}
+              onSaveUpdatedEventRoute={handleSaveUpdatedEventRoute}
+              onSelectEvent={handleSelectEvent}
+              onToggleLiveTracking={handleToggleLiveTracking}
               onOpenAuth={() => setIsAuthModalOpen(true)}
               onSignOut={handleSignOut}
             />
@@ -1147,20 +2054,30 @@ export function AppShell() {
       />
 
       <NewPostModal
-        key={
-          newPostPrefill
-            ? `${newPostPrefill.lat},${newPostPrefill.lng}`
-            : "default"
-        }
+        key={`${newPostPrefill ? `${newPostPrefill.lat},${newPostPrefill.lng}` : "default"}-${newPostCommunityContext?.id ?? "all"}`}
         isOpen={isNewPostModalOpen}
         currentUser={currentUser}
         initialLocation={newPostPrefill}
+        communityContext={newPostCommunityContext}
         onClose={() => {
           setIsNewPostModalOpen(false);
           setNewPostPrefill(null);
+          setNewPostCommunityContext(null);
         }}
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onCreatePost={handleCreatePost}
+      />
+
+      <DirectMessageModal
+        isOpen={isDmOpen}
+        currentUser={currentUser}
+        initialRecipient={dmRecipient}
+        onClose={() => {
+          setIsDmOpen(false);
+          setDmRecipient(null);
+        }}
+        onOpenAuth={() => setIsAuthModalOpen(true)}
+        onNotify={notify}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

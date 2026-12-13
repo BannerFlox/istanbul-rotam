@@ -7,13 +7,17 @@ import {
   Clock,
   CreditCard,
   Footprints,
+  Globe,
+  Loader2,
   Locate,
+  Lock,
   MapPin,
   Minus,
   Navigation,
   Plus,
   Repeat,
   Route as RouteIcon,
+  Share2,
   Ship,
   Train,
   TrainFront,
@@ -24,7 +28,9 @@ import faresData from "@/data/fares.json";
 import {
   CardType,
   MetrobusTierId,
+  PostVisibility,
   RouteWaypoint,
+  SharedRouteData,
   TransitFaresConfig,
   TransitItinerary,
   TransitVehicle,
@@ -256,6 +262,12 @@ interface RoutePlannerProps {
   onSwapWaypoints: () => void;
   onSetOriginPreset: (hub: { label: string; lat: number; lng: number }) => void;
   onUseCurrentLocation: () => void;
+  onShareRoute: (payload: {
+    title: string;
+    description: string;
+    visibility: PostVisibility;
+    routeData: SharedRouteData;
+  }) => Promise<boolean>;
 }
 
 export function RoutePlanner({
@@ -279,8 +291,14 @@ export function RoutePlanner({
   onSwapWaypoints,
   onSetOriginPreset,
   onUseCurrentLocation,
+  onShareRoute,
 }: RoutePlannerProps) {
   const [isLocating, setIsLocating] = useState(false);
+  const [showShareForm, setShowShareForm] = useState(false);
+  const [shareTitle, setShareTitle] = useState("");
+  const [shareDesc, setShareDesc] = useState("");
+  const [shareVisibility, setShareVisibility] = useState<PostVisibility>("public");
+  const [isSharing, setIsSharing] = useState(false);
 
   const manualFareBreakdown = useMemo(
     () => calculateIstanbulkartFare(cardType, vehicles, metrobusTierId),
@@ -566,6 +584,128 @@ export function RoutePlanner({
                       </p>
                     </div>
                   </div>
+                </div>
+
+                {/* Rotayı Toplulukla Paylaş */}
+                <div className="space-y-2">
+                  {!showShareForm ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fromLbl = waypoints[0]?.label.split("(")[0]?.trim() || "Başlangıç";
+                        const toLbl =
+                          waypoints[waypoints.length - 1]?.label.split("(")[0]?.trim() ||
+                          "Varış";
+                        setShareTitle(`${fromLbl} → ${toLbl} Rotası`);
+                        setShowShareForm(true);
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-teal-500/40 bg-teal-600 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-500 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span>Rotayı Toplulukla Paylaş</span>
+                    </button>
+                  ) : (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!shareTitle.trim()) return;
+                        setIsSharing(true);
+                        try {
+                          const ok = await onShareRoute({
+                            title: shareTitle.trim(),
+                            description:
+                              shareDesc.trim() ||
+                              `${transitItinerary.usedLineCodes.join(" → ") || "Yürüyüş"} (${transitItinerary.totalDurationMin} dk, ${transitItinerary.totalDistanceKm} km)`,
+                            visibility: shareVisibility,
+                            routeData: {
+                              waypoints,
+                              steps: transitItinerary.steps,
+                              totalDurationMin: transitItinerary.totalDurationMin,
+                              totalDistanceKm: transitItinerary.totalDistanceKm,
+                              transferCount: transitItinerary.transferCount,
+                              totalFareTry: transitItinerary.totalFareTry,
+                              cardType,
+                              usedLineCodes: transitItinerary.usedLineCodes,
+                            },
+                          });
+                          if (ok) {
+                            setShowShareForm(false);
+                            setShareTitle("");
+                            setShareDesc("");
+                          }
+                        } finally {
+                          setIsSharing(false);
+                        }
+                      }}
+                      className="space-y-2 rounded-2xl border border-teal-500/35 bg-white p-3 dark:bg-slate-900"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300">
+                          Rotayı Paylaş
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowShareForm(false)}
+                          className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        value={shareTitle}
+                        onChange={(e) => setShareTitle(e.target.value)}
+                        placeholder="Rota başlığı..."
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        value={shareDesc}
+                        onChange={(e) => setShareDesc(e.target.value)}
+                        placeholder="Rota notu / tavsiyesi (opsiyonel)..."
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      />
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShareVisibility("public")}
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-semibold ${
+                            shareVisibility === "public"
+                              ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                          }`}
+                        >
+                          <Globe className="h-3 w-3" />
+                          Herkese Açık
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShareVisibility("private")}
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-semibold ${
+                            shareVisibility === "private"
+                              ? "bg-amber-500 text-slate-950"
+                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                          }`}
+                        >
+                          <Lock className="h-3 w-3" />
+                          Sadece Ben
+                        </button>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={isSharing || !shareTitle.trim()}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-60 dark:bg-teal-500 dark:text-slate-950"
+                      >
+                        {isSharing ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Share2 className="h-3.5 w-3.5" />
+                        )}
+                        <span>{isSharing ? "Paylaşılıyor..." : "Yayınla"}</span>
+                      </button>
+                    </form>
+                  )}
                 </div>
 
                 {/* Adım Kartları */}

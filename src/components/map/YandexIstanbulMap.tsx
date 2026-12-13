@@ -11,6 +11,8 @@ import {
   YMapsNamespace,
 } from "@/lib/yandexMaps";
 import {
+  EventLiveLocation,
+  GroupEvent,
   IettRoute,
   PlacePost,
   RailLine,
@@ -43,12 +45,18 @@ interface YandexIstanbulMapProps {
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
+  activeEvent: GroupEvent | null;
+  eventDrawMode: "none" | "create" | "edit";
+  draftEventWaypoints: RouteWaypoint[];
+  liveLocations: EventLiveLocation[];
   onSelectPost: (postId: string) => void;
   onMapClickForRoute: (lat: number, lng: number) => void;
+  onMapClickForEventRoute: (lat: number, lng: number) => void;
   onAddPostAtLocation: (place: NominatimPlace) => void;
   onAddWaypointFromPlace: (place: NominatimPlace) => void;
   onConstructionNotice: (name: string) => void;
   onFallback: (reason: string) => void;
+  onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
 }
 
@@ -79,12 +87,18 @@ export default function YandexIstanbulMap({
   routeData,
   searchedPlace,
   searchTick,
+  activeEvent,
+  eventDrawMode,
+  draftEventWaypoints,
+  liveLocations,
   onSelectPost,
   onMapClickForRoute,
+  onMapClickForEventRoute,
   onAddPostAtLocation,
   onAddWaypointFromPlace,
   onConstructionNotice,
   onFallback,
+  onViewportCenterChange,
   onResetViewRef,
 }: YandexIstanbulMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -95,6 +109,8 @@ export default function YandexIstanbulMap({
   const railStationsColRef = useRef<YMapsCollection | null>(null);
   const iettColRef = useRef<YMapsCollection | null>(null);
   const routeColRef = useRef<YMapsCollection | null>(null);
+  const eventColRef = useRef<YMapsCollection | null>(null);
+  const liveColRef = useRef<YMapsCollection | null>(null);
   const postsColRef = useRef<YMapsCollection | null>(null);
   const searchColRef = useRef<YMapsCollection | null>(null);
   const postPlacemarkMapRef = useRef<Map<string, YMapsGeoObject>>(new Map());
@@ -104,23 +120,29 @@ export default function YandexIstanbulMap({
 
   // Güncel callback ve state ref'leri (event listener kapanmaları önlenir)
   const routeModeRef = useRef(routeMode);
+  const eventDrawModeRef = useRef(eventDrawMode);
   const onMapClickForRouteRef = useRef(onMapClickForRoute);
+  const onMapClickForEventRouteRef = useRef(onMapClickForEventRoute);
   const onSelectPostRef = useRef(onSelectPost);
   const onConstructionNoticeRef = useRef(onConstructionNotice);
   const onAddPostAtLocationRef = useRef(onAddPostAtLocation);
   const onAddWaypointFromPlaceRef = useRef(onAddWaypointFromPlace);
   const onFallbackRef = useRef(onFallback);
+  const onViewportCenterChangeRef = useRef(onViewportCenterChange);
   const onResetViewRefProp = useRef(onResetViewRef);
   const searchedPlaceRef = useRef(searchedPlace);
 
   useEffect(() => {
     routeModeRef.current = routeMode;
+    eventDrawModeRef.current = eventDrawMode;
     onMapClickForRouteRef.current = onMapClickForRoute;
+    onMapClickForEventRouteRef.current = onMapClickForEventRoute;
     onSelectPostRef.current = onSelectPost;
     onConstructionNoticeRef.current = onConstructionNotice;
     onAddPostAtLocationRef.current = onAddPostAtLocation;
     onAddWaypointFromPlaceRef.current = onAddWaypointFromPlace;
     onFallbackRef.current = onFallback;
+    onViewportCenterChangeRef.current = onViewportCenterChange;
     onResetViewRefProp.current = onResetViewRef;
     searchedPlaceRef.current = searchedPlace;
   });
@@ -187,6 +209,8 @@ export default function YandexIstanbulMap({
         const railStationsCol = new ymaps.GeoObjectCollection();
         const iettCol = new ymaps.GeoObjectCollection();
         const routeCol = new ymaps.GeoObjectCollection();
+        const eventCol = new ymaps.GeoObjectCollection();
+        const liveCol = new ymaps.GeoObjectCollection();
         const postsCol = new ymaps.GeoObjectCollection();
         const searchCol = new ymaps.GeoObjectCollection();
 
@@ -194,6 +218,8 @@ export default function YandexIstanbulMap({
         railStationsColRef.current = railStationsCol;
         iettColRef.current = iettCol;
         routeColRef.current = routeCol;
+        eventColRef.current = eventCol;
+        liveColRef.current = liveCol;
         postsColRef.current = postsCol;
         searchColRef.current = searchCol;
 
@@ -201,18 +227,31 @@ export default function YandexIstanbulMap({
         map.geoObjects.add(railLinesCol);
         map.geoObjects.add(railStationsCol);
         map.geoObjects.add(routeCol);
+        map.geoObjects.add(eventCol);
         map.geoObjects.add(postsCol);
+        map.geoObjects.add(liveCol);
         map.geoObjects.add(searchCol);
 
-        // Harita tıklaması (Rota modu)
+        // Harita tıklaması (Etkinlik rota çizimi veya rota modu)
         map.events.add("click", (e) => {
-          if (!routeModeRef.current) return;
           const coords = e.get("coords") as [number, number] | undefined;
-          if (coords && coords.length >= 2) {
-            onMapClickForRouteRef.current(
-              Number(coords[0].toFixed(6)),
-              Number(coords[1].toFixed(6))
-            );
+          if (!coords || coords.length < 2) return;
+          const lat = Number(coords[0].toFixed(6));
+          const lng = Number(coords[1].toFixed(6));
+          if (eventDrawModeRef.current !== "none") {
+            onMapClickForEventRouteRef.current(lat, lng);
+          } else if (routeModeRef.current) {
+            onMapClickForRouteRef.current(lat, lng);
+          }
+        });
+
+        // Harita merkezi değişiminde yakınlık keşfi
+        map.events.add("actionend", () => {
+          const c = (
+            map as unknown as { getCenter?: () => [number, number] }
+          ).getCenter?.();
+          if (c && c.length >= 2) {
+            onViewportCenterChangeRef.current?.(c[0], c[1]);
           }
         });
 
@@ -674,6 +713,151 @@ export default function YandexIstanbulMap({
     });
   }, [isMapReady, plannerMode, transitItinerary, routeData, waypoints]);
 
+  // 4b. Grup Etkinliği Rotası & Canlı Katılımcı Konumları
+  useEffect(() => {
+    const ymaps = ymapsRef.current;
+    const eventCol = eventColRef.current;
+    const map = mapRef.current;
+    if (!isMapReady || !ymaps || !eventCol || !map) return;
+
+    eventCol.removeAll();
+
+    if (eventDrawMode !== "none" && draftEventWaypoints.length > 0) {
+      if (draftEventWaypoints.length >= 2) {
+        const poly = new ymaps.Polyline(
+          draftEventWaypoints.map((w) => [w.lat, w.lng]),
+          {},
+          {
+            strokeColor: "#f59e0b",
+            strokeWidth: 5,
+            strokeOpacity: 0.92,
+            strokeStyle: "dash",
+          }
+        );
+        eventCol.add(poly);
+      }
+      draftEventWaypoints.forEach((wp, idx) => {
+        const label =
+          idx === 0
+            ? "A"
+            : idx === draftEventWaypoints.length - 1
+            ? "B"
+            : String(idx);
+        const bg =
+          idx === 0
+            ? "#10b981"
+            : idx === draftEventWaypoints.length - 1
+            ? "#f59e0b"
+            : "#38bdf8";
+        const layout = ymaps.templateLayoutFactory.createClass(
+          `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${bg};color:#020617;font-weight:800;font-size:12px;border:2px solid #020617;">${label}</div>`
+        );
+        eventCol.add(
+          new ymaps.Placemark(
+            [wp.lat, wp.lng],
+            { hintContent: escapeHtml(wp.label) },
+            { iconLayout: layout, iconOffset: [-14, -14], zIndex: 1280 }
+          )
+        );
+      });
+      return;
+    }
+
+    if (activeEvent && activeEvent.routeData.coordinates.length >= 2) {
+      const poly = new ymaps.Polyline(
+        activeEvent.routeData.coordinates,
+        {
+          hintContent: `${escapeHtml(activeEvent.title)} · ${
+            activeEvent.routeData.distanceKm
+          } km`,
+        },
+        {
+          strokeColor: "#ec4899",
+          strokeWidth: 6,
+          strokeOpacity: 0.95,
+        }
+      );
+      eventCol.add(poly);
+
+      activeEvent.routeData.waypoints.forEach((wp, idx) => {
+        const label =
+          idx === 0
+            ? "A"
+            : idx === activeEvent.routeData.waypoints.length - 1
+            ? "B"
+            : String(idx);
+        const bg =
+          idx === 0
+            ? "#10b981"
+            : idx === activeEvent.routeData.waypoints.length - 1
+            ? "#f59e0b"
+            : "#38bdf8";
+        const layout = ymaps.templateLayoutFactory.createClass(
+          `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${bg};color:#020617;font-weight:800;font-size:12px;border:2px solid #020617;">${label}</div>`
+        );
+        eventCol.add(
+          new ymaps.Placemark(
+            [wp.lat, wp.lng],
+            { hintContent: escapeHtml(wp.label) },
+            { iconLayout: layout, iconOffset: [-14, -14], zIndex: 1250 }
+          )
+        );
+      });
+
+      let minLat = 90,
+        maxLat = -90,
+        minLng = 180,
+        maxLng = -180;
+      for (const [lat, lng] of activeEvent.routeData.coordinates) {
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+      }
+      map.setBounds(
+        [
+          [minLat, minLng],
+          [maxLat, maxLng],
+        ],
+        { checkZoomRange: true, zoomMargin: 55, duration: 750 }
+      );
+    }
+  }, [isMapReady, activeEvent, eventDrawMode, draftEventWaypoints]);
+
+  useEffect(() => {
+    const ymaps = ymapsRef.current;
+    const liveCol = liveColRef.current;
+    if (!isMapReady || !ymaps || !liveCol) return;
+
+    liveCol.removeAll();
+    for (const loc of liveLocations) {
+      const initials = escapeHtml(loc.username.slice(0, 2).toUpperCase());
+      const layout = ymaps.templateLayoutFactory.createClass(
+        `<div style="position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;">
+           <span class="pin-pulse" style="background:rgba(16,185,129,0.4);"></span>
+           <span style="position:relative;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:#10b981;color:#022c22;font-weight:800;font-size:10px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.45);">${initials}</span>
+         </div>`
+      );
+      liveCol.add(
+        new ymaps.Placemark(
+          [loc.lat, loc.lng],
+          {
+            hintContent: `@${escapeHtml(loc.username)} (Canlı Konum)`,
+            balloonContent: `<div style="font-size:12px;"><strong style="color:#10b981;">● Canlı Konum</strong><div style="font-weight:700;">@${escapeHtml(
+              loc.username
+            )}</div></div>`,
+          },
+          {
+            iconLayout: layout,
+            iconOffset: [-17, -17],
+            iconShape: { type: "Circle", coordinates: [0, 0], radius: 18 },
+            zIndex: 1350,
+          }
+        )
+      );
+    }
+  }, [isMapReady, liveLocations]);
+
   // 5. Mekan Deneyimi Pinleri senkronizasyonu
   useEffect(() => {
     const ymaps = ymapsRef.current;
@@ -871,7 +1055,7 @@ export default function YandexIstanbulMap({
       <div
         ref={containerRef}
         className={`yandex-map-wrapper h-full w-full ${
-          routeMode ? "cursor-crosshair" : ""
+          routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""
         }`}
       />
 
