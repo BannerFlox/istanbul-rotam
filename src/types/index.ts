@@ -73,7 +73,18 @@ export interface IettRoute {
   coordinates: [number, number][];
 }
 
-export type CardType = "tam" | "ogrenci" | "sosyal";
+export type CardType = "tam" | "ogrenci" | "ogrenci_30_ustu" | "sosyal";
+
+export type MetrobusTierId =
+  | "1"
+  | "2"
+  | "3"
+  | "4-9"
+  | "10-15"
+  | "16-21"
+  | "22-27"
+  | "28-33"
+  | "34-43+";
 
 export type TransitVehicle =
   | "metro"
@@ -96,25 +107,35 @@ export interface FareCardTier {
   ilk_basim: number;
   aktarma_1: number;
   aktarma_2: number;
-  aktarma_3_plus: number;
+  aktarma_3_5: number;
+  mavi_kart_aylik: number;
+}
+
+export interface MetrobusStopTier {
+  id: MetrobusTierId;
+  label: string;
+  tam: number;
+  ogrenci: number;
+  ogrenci_30_ustu: number;
+  sosyal: number;
+}
+
+export interface LimitedUseTicket {
+  rides: number;
+  label: string;
+  price: number;
 }
 
 export interface TransitFaresConfig {
   currency: string;
-  updatedAt: string;
+  effectiveDate: string;
   source: string;
-  tam: FareCardTier;
-  ogrenci: FareCardTier;
-  sosyal: FareCardTier;
-  specialLines: {
-    metrobus_tam: number;
-    metrobus_ogrenci: number;
-    metrobus_sosyal: number;
-    marmaray_tam: number;
-    marmaray_ogrenci: number;
-    marmaray_sosyal: number;
-  };
+  cards: Record<CardType, FareCardTier>;
+  metrobusTiers: MetrobusStopTier[];
+  limitedUseTickets: LimitedUseTicket[];
 }
+
+export type ThemeMode = "dark" | "light";
 
 export interface ToastMessage {
   id: string;

@@ -30,7 +30,6 @@ export function LocationSearch({ onSelectPlace, onError }: LocationSearchProps) 
     setIsSearching(true);
     setShowDropdown(true);
     try {
-      // İstanbul sınırlarıyla önceliklendirilmiş Nominatim araması
       const params = new URLSearchParams({
         format: "json",
         q: `${trimmed}, İstanbul`,
@@ -80,15 +79,15 @@ export function LocationSearch({ onSelectPlace, onError }: LocationSearchProps) 
     <div className="relative w-full max-w-xs sm:max-w-sm">
       <form
         onSubmit={handleSearch}
-        className="flex items-center overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/90 shadow-lg backdrop-blur-md focus-within:border-teal-500/70"
+        className="flex items-center overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur-md focus-within:border-teal-500 dark:border-slate-800/90 dark:bg-slate-950/90 dark:focus-within:border-teal-500/70"
       >
-        <Search className="ml-3 h-4 w-4 shrink-0 text-teal-400" />
+        <Search className="ml-3 h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="İstanbul'da konum ara (Galata Kulesi, Moda...)"
-          className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
         />
         {query && (
           <button
@@ -99,7 +98,7 @@ export function LocationSearch({ onSelectPlace, onError }: LocationSearchProps) 
               setShowDropdown(false);
             }}
             aria-label="Aramayı temizle"
-            className="p-1.5 text-slate-500 hover:text-slate-200"
+            className="p-1.5 text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -107,14 +106,14 @@ export function LocationSearch({ onSelectPlace, onError }: LocationSearchProps) 
         <button
           type="submit"
           disabled={isSearching || query.trim().length < 2}
-          className="mr-1 rounded-xl bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-teal-300 transition-colors hover:bg-slate-700 disabled:opacity-50"
+          className="mr-1 rounded-xl bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition-colors hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-slate-700"
         >
           {isSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Ara"}
         </button>
       </form>
 
       {showDropdown && results.length > 0 && (
-        <ul className="absolute left-0 right-0 top-11 z-[1150] max-h-60 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950/95 p-1.5 shadow-2xl backdrop-blur-xl">
+        <ul className="absolute left-0 right-0 top-11 z-[1150] max-h-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95">
           {results.map((place) => (
             <li key={place.placeId}>
               <button
@@ -123,14 +122,14 @@ export function LocationSearch({ onSelectPlace, onError }: LocationSearchProps) 
                   onSelectPlace(place);
                   setShowDropdown(false);
                 }}
-                className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-slate-900"
+                className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-900"
               >
-                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-400" />
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-slate-100">
+                  <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                     {place.name}
                   </p>
-                  <p className="line-clamp-1 text-[10px] text-slate-400">
+                  <p className="line-clamp-1 text-[10px] text-slate-500 dark:text-slate-400">
                     {place.displayName}
                   </p>
                 </div>

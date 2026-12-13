@@ -1,34 +1,121 @@
 {
   "currency": "TRY",
-  "updatedAt": "2026-01",
-  "source": "İBB UKOME İstanbulkart Tarife Mantığı",
-  "tam": {
-    "label": "Tam Kart",
-    "ilk_basim": 27.0,
-    "aktarma_1": 19.33,
-    "aktarma_2": 14.67,
-    "aktarma_3_plus": 9.31
+  "effectiveDate": "20.07.2026",
+  "source": "İBB UKOME İstanbulkart 20.07.2026 Güncel Ücret Tarifesi",
+  "cards": {
+    "tam": {
+      "label": "Tam",
+      "ilk_basim": 46.20,
+      "aktarma_1": 34.40,
+      "aktarma_2": 26.42,
+      "aktarma_3_5": 17.18,
+      "mavi_kart_aylik": 3628.00
+    },
+    "ogrenci": {
+      "label": "Öğrenci",
+      "ilk_basim": 22.55,
+      "aktarma_1": 11.21,
+      "aktarma_2": 10.62,
+      "aktarma_3_5": 9.26,
+      "mavi_kart_aylik": 653.00
+    },
+    "ogrenci_30_ustu": {
+      "label": "30 Yaş Üstü Öğrenci",
+      "ilk_basim": 41.58,
+      "aktarma_1": 30.96,
+      "aktarma_2": 23.78,
+      "aktarma_3_5": 15.46,
+      "mavi_kart_aylik": 3265.00
+    },
+    "sosyal": {
+      "label": "Sosyal",
+      "ilk_basim": 33.08,
+      "aktarma_1": 21.16,
+      "aktarma_2": 16.50,
+      "aktarma_3_5": 11.21,
+      "mavi_kart_aylik": 2256.00
+    }
   },
-  "ogrenci": {
-    "label": "Öğrenci Kartı",
-    "ilk_basim": 13.18,
-    "aktarma_1": 5.38,
-    "aktarma_2": 5.05,
-    "aktarma_3_plus": 4.38
-  },
-  "sosyal": {
-    "label": "Sosyal Kart (Öğretmen / 60+)",
-    "ilk_basim": 19.33,
-    "aktarma_1": 11.63,
-    "aktarma_2": 8.85,
-    "aktarma_3_plus": 5.91
-  },
-  "specialLines": {
-    "metrobus_tam": 40.08,
-    "metrobus_ogrenci": 13.18,
-    "metrobus_sosyal": 21.97,
-    "marmaray_tam": 59.76,
-    "marmaray_ogrenci": 27.0,
-    "marmaray_sosyal": 41.32
-  }
+  "metrobusTiers": [
+    {
+      "id": "1",
+      "label": "1 Durak",
+      "tam": 33.08,
+      "ogrenci": 14.58,
+      "ogrenci_30_ustu": 29.77,
+      "sosyal": 20.47
+    },
+    {
+      "id": "2",
+      "label": "2 Durak",
+      "tam": 39.57,
+      "ogrenci": 15.87,
+      "ogrenci_30_ustu": 35.61,
+      "sosyal": 24.46
+    },
+    {
+      "id": "3",
+      "label": "3 Durak",
+      "tam": 46.20,
+      "ogrenci": 18.48,
+      "ogrenci_30_ustu": 41.58,
+      "sosyal": 28.35
+    },
+    {
+      "id": "4-9",
+      "label": "4–9 Durak",
+      "tam": 52.81,
+      "ogrenci": 21.09,
+      "ogrenci_30_ustu": 47.53,
+      "sosyal": 33.08
+    },
+    {
+      "id": "10-15",
+      "label": "10–15 Durak",
+      "tam": 58.00,
+      "ogrenci": 22.55,
+      "ogrenci_30_ustu": 52.20,
+      "sosyal": 33.54
+    },
+    {
+      "id": "16-21",
+      "label": "16–21 Durak",
+      "tam": 60.69,
+      "ogrenci": 22.55,
+      "ogrenci_30_ustu": 54.62,
+      "sosyal": 35.66
+    },
+    {
+      "id": "22-27",
+      "label": "22–27 Durak",
+      "tam": 62.67,
+      "ogrenci": 22.55,
+      "ogrenci_30_ustu": 56.40,
+      "sosyal": 35.66
+    },
+    {
+      "id": "28-33",
+      "label": "28–33 Durak",
+      "tam": 64.03,
+      "ogrenci": 22.55,
+      "ogrenci_30_ustu": 57.63,
+      "sosyal": 37.61
+    },
+    {
+      "id": "34-43+",
+      "label": "34–43+ Durak",
+      "tam": 68.59,
+      "ogrenci": 22.55,
+      "ogrenci_30_ustu": 61.73,
+      "sosyal": 37.61
+    }
+  ],
+  "limitedUseTickets": [
+    { "rides": 1, "label": "1 Geçişlik", "price": 65.00 },
+    { "rides": 2, "label": "2 Geçişlik", "price": 120.00 },
+    { "rides": 3, "label": "3 Geçişlik", "price": 185.00 },
+    { "rides": 4, "label": "4 Geçişlik", "price": 230.00 },
+    { "rides": 5, "label": "5 Geçişlik", "price": 275.00 },
+    { "rides": 10, "label": "10 Geçişlik", "price": 530.00 }
+  ]
 }

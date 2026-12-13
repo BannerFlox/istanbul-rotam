@@ -10,8 +10,10 @@ import {
   LogIn,
   LogOut,
   Map as MapIcon,
+  Moon,
   Plus,
   Route as RouteIcon,
+  Sun,
 } from "lucide-react";
 import { mockPosts } from "@/data/mockPosts";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -24,6 +26,7 @@ import {
   AuthUserProfile,
   CardType,
   IettRoute,
+  MetrobusTierId,
   NewPostPayload,
   PlacePost,
   RailStation,
@@ -92,6 +95,7 @@ export function AppShell() {
     data: CalculatedRouteData;
   } | null>(null);
   const [cardType, setCardType] = useState<CardType>("tam");
+  const [metrobusTierId, setMetrobusTierId] = useState<MetrobusTierId>("4-9");
   const [vehicles, setVehicles] = useState<TransitVehicle[]>(["metro", "bus"]);
 
   const waypointsKey = useMemo(
@@ -127,6 +131,24 @@ export function AppShell() {
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  // Koyu / Açık Tema Değiştirici (localStorage kalıcı)
+  const handleToggleTheme = useCallback(() => {
+    const root = document.documentElement;
+    const isCurrentlyDark = root.classList.contains("dark");
+    const nextTheme = isCurrentlyDark ? "light" : "dark";
+    root.classList.remove("dark", "light");
+    root.classList.add(nextTheme);
+    try {
+      localStorage.setItem("istanbul-rotam-theme", nextTheme);
+    } catch {
+      // localStorage erişilemiyorsa sessizce geç
+    }
+    notify(
+      "info",
+      nextTheme === "light" ? "Açık tema etkinleştirildi." : "Koyu tema etkinleştirildi."
+    );
+  }, [notify]);
 
   // Gönderileri Supabase'den veya yedek mockPosts'tan yükle
   const loadFeed = useCallback(async (userId?: string | null) => {
@@ -356,7 +378,6 @@ export function AppShell() {
       const targetPost = posts.find((p) => p.id === postId);
       if (!targetPost) return;
 
-      // Gerçek Supabase gönderisi ise veritabanı likes tablosunu kullan
       if (!targetPost.isMock && isSupabaseConfigured) {
         if (!currentUser) {
           notify("info", "Gönderileri beğenmek için giriş yapmalısınız.");
@@ -368,7 +389,6 @@ export function AppShell() {
           targetPost.likedByMe || likedPostIds.has(postId)
         );
 
-        // İyimser güncelleme
         setLikedPostIds((prev) => {
           const next = new Set(prev);
           if (currentlyLiked) next.delete(postId);
@@ -409,7 +429,6 @@ export function AppShell() {
         return;
       }
 
-      // Yedek mock gönderilerde yerel beğeni
       setLikedPostIds((prev) => {
         const next = new Set(prev);
         const alreadyLiked = next.has(postId);
@@ -480,7 +499,6 @@ export function AppShell() {
         return true;
       }
 
-      // Yedek mock gönderilerde yerel yorum
       setPosts((prev) =>
         prev.map((p) =>
           p.id === postId
@@ -695,9 +713,9 @@ export function AppShell() {
       : "h-[64px]";
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 lg:flex">
+    <div className="relative h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900 lg:flex dark:bg-slate-950 dark:text-slate-100">
       {/* Sol Panel (%35 Masaüstü) - Kaydırılabilir Sosyal Akış */}
-      <div className="hidden h-full border-r border-slate-800/90 lg:block lg:w-[35%]">
+      <div className="hidden h-full border-r border-slate-200 lg:block lg:w-[35%] dark:border-slate-800/90">
         <FeedSidebar
           posts={filteredPosts}
           isLoading={isLoadingPosts}
@@ -749,9 +767,9 @@ export function AppShell() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Sol: Mobil Marka & Giriş + Nominatim Arama */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 rounded-2xl border border-slate-800/90 bg-slate-950/85 px-2.5 py-2 shadow-lg backdrop-blur-md lg:hidden">
-                <Compass className="h-4 w-4 text-teal-400" />
-                <span className="text-xs font-bold text-white">
+              <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 shadow-lg backdrop-blur-md lg:hidden dark:border-slate-800/90 dark:bg-slate-950/85">
+                <Compass className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
                   İstanbul Rotam
                 </span>
               </div>
@@ -760,18 +778,18 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-1 rounded-2xl border border-slate-800/90 bg-slate-950/85 px-2.5 py-2 text-[11px] font-medium text-teal-200 shadow-lg backdrop-blur-md lg:hidden"
+                  className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 text-[11px] font-medium text-teal-700 shadow-lg backdrop-blur-md lg:hidden dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-teal-200"
                 >
                   <span>@{currentUser.username}</span>
-                  <LogOut className="h-3.5 w-3.5 text-rose-300" />
+                  <LogOut className="h-3.5 w-3.5 text-rose-500 dark:text-rose-300" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setIsAuthModalOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-2xl border border-slate-800/90 bg-slate-950/85 px-2.5 py-2 text-[11px] font-semibold text-slate-100 shadow-lg backdrop-blur-md lg:hidden"
+                  className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 text-[11px] font-semibold text-slate-800 shadow-lg backdrop-blur-md lg:hidden dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-slate-100"
                 >
-                  <LogIn className="h-3.5 w-3.5 text-teal-400" />
+                  <LogIn className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
                   <span>Giriş</span>
                 </button>
               )}
@@ -784,15 +802,28 @@ export function AppShell() {
               </div>
             </div>
 
-            {/* Sağ: Katmanlar, Rota Oluştur, Merkez, Yeni Deneyim Paylaş */}
+            {/* Sağ: Tema Değiştirici, Merkez, Katmanlar, Rota Oluştur, Yeni Deneyim Paylaş */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                title="Koyu / Açık Tema Değiştir"
+                aria-label="Tema değiştir"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 text-xs font-medium text-slate-700 shadow-lg backdrop-blur-md transition-colors hover:border-slate-300 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:border-slate-700 dark:hover:bg-slate-900"
+              >
+                <Sun className="hidden h-3.5 w-3.5 text-amber-400 dark:inline" />
+                <Moon className="inline h-3.5 w-3.5 text-slate-700 dark:hidden" />
+                <span className="hidden xl:inline dark:hidden">Koyu</span>
+                <span className="hidden xl:dark:inline">Açık</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleResetView}
                 title="İstanbul merkezine dön"
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-800/90 bg-slate-950/85 px-2.5 py-2 text-xs font-medium text-slate-200 shadow-lg backdrop-blur-md transition-colors hover:border-slate-700 hover:bg-slate-900"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-2.5 py-2 text-xs font-medium text-slate-700 shadow-lg backdrop-blur-md transition-colors hover:border-slate-300 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:border-slate-700 dark:hover:bg-slate-900"
               >
-                <LocateFixed className="h-3.5 w-3.5 text-teal-400" />
+                <LocateFixed className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
                 <span className="hidden xl:inline">Merkez</span>
               </button>
 
@@ -823,8 +854,8 @@ export function AppShell() {
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-colors ${
                   routeMode
-                    ? "border-amber-400/70 bg-amber-500 text-slate-950"
-                    : "border-slate-800/90 bg-slate-950/85 text-amber-200 hover:border-amber-500/50 hover:bg-slate-900"
+                    ? "border-amber-500 bg-amber-500 text-slate-950"
+                    : "border-slate-200 bg-white/90 text-amber-700 hover:border-amber-500/50 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-amber-200 dark:hover:bg-slate-900"
                 }`}
               >
                 <RouteIcon className="h-3.5 w-3.5" />
@@ -834,7 +865,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={handleOpenNewPost}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-teal-400/40 bg-teal-500 px-3.5 py-2 text-xs font-semibold text-slate-950 shadow-[0_10px_25px_-5px_rgba(20,184,166,0.45)] transition-all hover:bg-teal-400 active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-teal-500/40 bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_10px_25px_-5px_rgba(20,184,166,0.45)] transition-all hover:bg-teal-500 active:scale-[0.98] dark:border-teal-400/40 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
               >
                 <Plus className="h-4 w-4 stroke-[2.5]" />
                 <span className="hidden sm:inline">Yeni Deneyim Paylaş</span>
@@ -861,9 +892,11 @@ export function AppShell() {
               routeData={routeData}
               isCalculating={isCalculatingRoute}
               cardType={cardType}
+              metrobusTierId={metrobusTierId}
               vehicles={vehicles}
               onClose={() => setRouteMode(false)}
               onCardTypeChange={setCardType}
+              onMetrobusTierChange={setMetrobusTierId}
               onAddVehicle={(v) => setVehicles((prev) => [...prev, v])}
               onRemoveVehicleAt={(idx) =>
                 setVehicles((prev) => prev.filter((_, i) => i !== idx))
@@ -883,10 +916,10 @@ export function AppShell() {
       {/* Mobil Alt Çekmece / Sekme Yapısı */}
       <section
         aria-label="Mobil sosyal akış çekmecesi"
-        className={`fixed inset-x-0 bottom-0 z-[1050] flex flex-col overflow-hidden rounded-t-3xl border-t border-slate-800 bg-slate-950/95 shadow-[0_-16px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl transition-all duration-300 lg:hidden ${drawerHeightClass}`}
+        className={`fixed inset-x-0 bottom-0 z-[1050] flex flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white/95 shadow-[0_-16px_40px_rgba(15,23,42,0.18)] backdrop-blur-xl transition-all duration-300 lg:hidden dark:border-slate-800 dark:bg-slate-950/95 dark:shadow-[0_-16px_40px_rgba(0,0,0,0.65)] ${drawerHeightClass}`}
       >
         {/* Çekmece Üst Kontrol Çubuğu */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-800/80 px-4">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800/80">
           <button
             type="button"
             onClick={() =>
@@ -896,7 +929,7 @@ export function AppShell() {
             }
             className="flex items-center gap-2 text-left"
           >
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-teal-300">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-teal-600 dark:border-slate-800 dark:bg-slate-900 dark:text-teal-300">
               {mobileMode === "full" ? (
                 <ChevronDown className="h-4 w-4" />
               ) : (
@@ -904,10 +937,10 @@ export function AppShell() {
               )}
             </span>
             <div>
-              <p className="text-xs font-semibold text-white">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">
                 Deneyim Akışı ({filteredPosts.length})
               </p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {mobileMode === "map"
                   ? "Akışı açmak için dokunun"
                   : mobileMode === "peek"
@@ -918,14 +951,14 @@ export function AppShell() {
           </button>
 
           {/* Hızlı Sekme Anahtarı */}
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1">
+          <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
             <button
               type="button"
               onClick={() => setMobileMode("map")}
               className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 mobileMode === "map"
-                  ? "bg-teal-500 text-slate-950"
-                  : "text-slate-300 hover:text-white"
+                  ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               <MapIcon className="h-3 w-3" />
@@ -938,8 +971,8 @@ export function AppShell() {
               }
               className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 mobileMode !== "map"
-                  ? "bg-teal-500 text-slate-950"
-                  : "text-slate-300 hover:text-white"
+                  ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               <Layers className="h-3 w-3" />

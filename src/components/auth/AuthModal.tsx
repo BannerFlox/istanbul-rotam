@@ -92,7 +92,6 @@ export function AuthModal({
         }
 
         if (data.user) {
-          // profiles tablosuna kullanıcı adını yaz (trigger yoksa veya güncel tutmak için)
           await supabase.from("profiles").upsert(
             {
               id: data.user.id,
@@ -172,20 +171,20 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm sm:p-5 dark:bg-slate-950/80"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
       onClick={() => !isSubmitting && onClose()}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 text-slate-100 shadow-2xl"
+        className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Başlık */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-teal-500/30 bg-teal-500/15 text-teal-300">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-teal-500/30 bg-teal-500/15 text-teal-600 dark:text-teal-300">
               {mode === "login" ? (
                 <LogIn className="h-4 w-4" />
               ) : (
@@ -193,10 +192,13 @@ export function AuthModal({
               )}
             </div>
             <div>
-              <h2 id="auth-modal-title" className="text-base font-bold text-white">
+              <h2
+                id="auth-modal-title"
+                className="text-base font-bold text-slate-900 dark:text-white"
+              >
                 {mode === "login" ? "Giriş Yap" : "Hesap Oluştur"}
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Deneyim paylaşmak, beğenmek ve yorum yazmak için oturum açın.
               </p>
             </div>
@@ -206,14 +208,14 @@ export function AuthModal({
             disabled={isSubmitting}
             onClick={onClose}
             aria-label="Kapat"
-            className="rounded-xl border border-slate-800 bg-slate-950/70 p-2 text-slate-400 hover:text-white disabled:opacity-50"
+            className="rounded-xl border border-slate-200 bg-slate-100 p-2 text-slate-500 hover:text-slate-900 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-400 dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Sekmeler */}
-        <div className="grid grid-cols-2 gap-1.5 border-b border-slate-800 bg-slate-950/50 p-2">
+        <div className="grid grid-cols-2 gap-1.5 border-b border-slate-200 bg-slate-100 p-2 dark:border-slate-800 dark:bg-slate-950/50">
           <button
             type="button"
             onClick={() => {
@@ -222,8 +224,8 @@ export function AuthModal({
             }}
             className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
               mode === "login"
-                ? "bg-teal-500 text-slate-950"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
             Giriş Yap
@@ -236,8 +238,8 @@ export function AuthModal({
             }}
             className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
               mode === "signup"
-                ? "bg-teal-500 text-slate-950"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
             Kayıt Ol
@@ -249,19 +251,19 @@ export function AuthModal({
             <div>
               <label
                 htmlFor="auth-username"
-                className="mb-1.5 block text-xs font-medium text-slate-300"
+                className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
                 Kullanıcı Adı
               </label>
               <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                 <input
                   id="auth-username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="istanbul_kasifi"
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-teal-500/70 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950/80 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-teal-500/70"
                 />
               </div>
             </div>
@@ -270,12 +272,12 @@ export function AuthModal({
           <div>
             <label
               htmlFor="auth-email"
-              className="mb-1.5 block text-xs font-medium text-slate-300"
+              className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
               E-posta Adresi
             </label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
                 id="auth-email"
                 type="email"
@@ -283,7 +285,7 @@ export function AuthModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="ornek@eposta.com"
-                className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-teal-500/70 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950/80 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-teal-500/70"
               />
             </div>
           </div>
@@ -291,12 +293,12 @@ export function AuthModal({
           <div>
             <label
               htmlFor="auth-password"
-              className="mb-1.5 block text-xs font-medium text-slate-300"
+              className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
               Şifre
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
                 id="auth-password"
                 type="password"
@@ -305,13 +307,13 @@ export function AuthModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="En az 6 karakter"
-                className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-teal-500/70 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950/80 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-teal-500/70"
               />
             </div>
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
               {error}
             </div>
           )}
@@ -319,7 +321,7 @@ export function AuthModal({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-500 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-teal-500/20 transition-all hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-teal-500/20 transition-all hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
           >
             {isSubmitting ? (
               <span>İşleniyor...</span>

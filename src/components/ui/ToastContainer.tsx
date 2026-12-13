@@ -19,10 +19,10 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
       {toasts.map((toast) => {
         const style =
           toast.type === "success"
-            ? "border-emerald-500/40 bg-slate-900/95 text-emerald-200"
+            ? "border-emerald-500/40 bg-white/95 text-emerald-800 dark:bg-slate-900/95 dark:text-emerald-200"
             : toast.type === "error"
-            ? "border-rose-500/40 bg-slate-900/95 text-rose-200"
-            : "border-teal-500/40 bg-slate-900/95 text-slate-100";
+            ? "border-rose-500/40 bg-white/95 text-rose-800 dark:bg-slate-900/95 dark:text-rose-200"
+            : "border-teal-500/40 bg-white/95 text-slate-800 dark:bg-slate-900/95 dark:text-slate-100";
 
         const Icon =
           toast.type === "success"
@@ -42,7 +42,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
               type="button"
               onClick={() => onDismiss(toast.id)}
               aria-label="Bildirimi kapat"
-              className="rounded-lg p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="rounded-lg p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>

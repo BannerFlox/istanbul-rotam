@@ -1,6 +1,13 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+}
+
+.dark {
   --background: #020617;
   --foreground: #f1f5f9;
 }
@@ -27,35 +34,49 @@ body {
   scrollbar-width: none;
 }
 
-/* Özel koyu kaydırma çubuğu */
+/* Özel kaydırma çubuğu (Açık & Koyu) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #020617;
+  background: #f1f5f9;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #cbd5e1;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: #020617;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #1e293b;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
   background: #334155;
 }
 
-/* Leaflet Harita Koyu Tema Uyarlaması */
+/* Leaflet Harita (Açık ve Koyu Tema Uyarlaması) */
 .istanbul-map-container {
-  background: #090d16 !important;
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: #e2e8f0 !important;
+  font-family: var(--font-sans);
 }
 
-.istanbul-map-container .leaflet-tile-pane {
+.dark .istanbul-map-container {
+  background: #090d16 !important;
+}
+
+.dark .istanbul-map-container .leaflet-tile-pane {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(0.85);
 }
 
 .istanbul-map-container .leaflet-control-attribution {
-  background: rgba(2, 6, 23, 0.78) !important;
-  color: #94a3b8 !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: #475569 !important;
   font-size: 10px !important;
   backdrop-filter: blur(6px);
   border-top-left-radius: 8px;
@@ -63,31 +84,60 @@ body {
 }
 
 .istanbul-map-container .leaflet-control-attribution a {
+  color: #0f766e !important;
+}
+
+.dark .istanbul-map-container .leaflet-control-attribution {
+  background: rgba(2, 6, 23, 0.78) !important;
+  color: #94a3b8 !important;
+}
+
+.dark .istanbul-map-container .leaflet-control-attribution a {
   color: #5eead4 !important;
 }
 
-/* Özel Koyu Popup Stili */
+/* Özel Popup Stili (Açık & Koyu) */
 .istanbul-dark-popup .leaflet-popup-content-wrapper {
-  background: rgba(15, 23, 42, 0.96);
-  color: #f1f5f9;
-  border: 1px solid rgba(51, 65, 85, 0.85);
+  background: rgba(255, 255, 255, 0.97);
+  color: #0f172a;
+  border: 1px solid rgba(203, 213, 225, 0.9);
   border-radius: 16px;
-  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.2);
   backdrop-filter: blur(12px);
 }
 
 .istanbul-dark-popup .leaflet-popup-tip {
-  background: rgba(15, 23, 42, 0.96);
-  border: 1px solid rgba(51, 65, 85, 0.85);
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(203, 213, 225, 0.9);
 }
 
 .istanbul-dark-popup .leaflet-popup-close-button {
-  color: #94a3b8 !important;
+  color: #64748b !important;
   top: 8px !important;
   right: 8px !important;
 }
 
 .istanbul-dark-popup .leaflet-popup-close-button:hover {
+  color: #0f172a !important;
+}
+
+.dark .istanbul-dark-popup .leaflet-popup-content-wrapper {
+  background: rgba(15, 23, 42, 0.96);
+  color: #f1f5f9;
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.75);
+}
+
+.dark .istanbul-dark-popup .leaflet-popup-tip {
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(51, 65, 85, 0.85);
+}
+
+.dark .istanbul-dark-popup .leaflet-popup-close-button {
+  color: #94a3b8 !important;
+}
+
+.dark .istanbul-dark-popup .leaflet-popup-close-button:hover {
   color: #ffffff !important;
 }
 
@@ -112,7 +162,7 @@ body {
   border-radius: 9999px;
   background: #14b8a6;
   border: 3px solid #042f2e;
-  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.45), 0 6px 14px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.45), 0 6px 14px rgba(0, 0, 0, 0.45);
   transition: transform 0.2s ease, background-color 0.2s ease;
 }
 

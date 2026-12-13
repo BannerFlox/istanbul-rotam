@@ -231,7 +231,7 @@ export default function IstanbulMap({
   );
 
   return (
-    <div className="relative h-full w-full bg-slate-950">
+    <div className="relative h-full w-full bg-slate-200 dark:bg-slate-950">
       <MapContainer
         center={ISTANBUL_CENTER}
         zoom={ISTANBUL_DEFAULT_ZOOM}
@@ -268,23 +268,27 @@ export default function IstanbulMap({
               pathOptions={{
                 color: "#f59e0b",
                 weight: 2.2,
-                opacity: 0.45,
+                opacity: 0.55,
               }}
             >
               <Popup className="istanbul-dark-popup" maxWidth={260}>
-                <div className="space-y-1.5 text-xs text-slate-100">
+                <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 font-mono font-bold text-amber-300">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 font-mono font-bold text-amber-700 dark:text-amber-300">
                       <Bus className="h-3 w-3" />
                       {route.code}
                     </span>
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       {route.direction || "Güzergah"}
                     </span>
                   </div>
-                  <p className="font-semibold text-white">{route.name}</p>
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    {route.name}
+                  </p>
                   {route.routeName && (
-                    <p className="text-[11px] text-slate-300">{route.routeName}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {route.routeName}
+                    </p>
                   )}
                 </div>
               </Popup>
@@ -309,7 +313,7 @@ export default function IstanbulMap({
                 }}
               >
                 <Popup className="istanbul-dark-popup" maxWidth={260}>
-                  <div className="space-y-1.5 text-xs text-slate-100">
+                  <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-slate-950"
@@ -318,14 +322,16 @@ export default function IstanbulMap({
                         <TrainFront className="h-3 w-3" />
                         {station.type}
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
                         {station.status}
                       </span>
                     </div>
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {station.name}
                     </p>
-                    <p className="text-[11px] text-slate-300">{station.line}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {station.line}
+                    </p>
                   </div>
                 </Popup>
               </CircleMarker>
@@ -337,15 +343,15 @@ export default function IstanbulMap({
           <Polyline
             positions={routeData.coordinates}
             pathOptions={{
-              color: routeData.isFallback ? "#f59e0b" : "#2dd4bf",
+              color: routeData.isFallback ? "#f59e0b" : "#14b8a6",
               weight: 5,
-              opacity: 0.9,
+              opacity: 0.92,
               dashArray: routeData.isFallback ? "8 8" : undefined,
             }}
           />
         )}
 
-        {/* Rota Noktaları (A -> Duraklar -> B) */}
+        {/* Rota Noktaları */}
         {waypoints.map((wp, idx) => {
           const label =
             idx === 0
@@ -367,9 +373,11 @@ export default function IstanbulMap({
               zIndexOffset={1200}
             >
               <Popup className="istanbul-dark-popup" maxWidth={220}>
-                <div className="text-xs text-slate-100">
-                  <p className="font-semibold text-white">{wp.label}</p>
-                  <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+                <div className="text-xs text-slate-900 dark:text-slate-100">
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    {wp.label}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
                     {wp.lat.toFixed(5)}, {wp.lng.toFixed(5)}
                   </p>
                 </div>
@@ -387,16 +395,16 @@ export default function IstanbulMap({
             ref={searchMarkerRef}
           >
             <Popup className="istanbul-dark-popup" maxWidth={260} minWidth={220}>
-              <div className="space-y-2.5 text-xs text-slate-100">
+              <div className="space-y-2.5 text-xs text-slate-900 dark:text-slate-100">
                 <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
                     <MapPin className="h-3 w-3" />
                     Aranan Konum
                   </span>
-                  <h4 className="mt-1 text-sm font-semibold text-white">
+                  <h4 className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
                     {searchedPlace.name}
                   </h4>
-                  <p className="line-clamp-2 text-[11px] text-slate-400">
+                  <p className="line-clamp-2 text-[11px] text-slate-600 dark:text-slate-400">
                     {searchedPlace.displayName}
                   </p>
                 </div>
@@ -405,7 +413,7 @@ export default function IstanbulMap({
                   <button
                     type="button"
                     onClick={() => onAddPostAtLocation(searchedPlace)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-teal-400"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Buraya Deneyim Ekle
@@ -413,7 +421,7 @@ export default function IstanbulMap({
                   <button
                     type="button"
                     onClick={() => onAddWaypointFromPlace(searchedPlace)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
                   >
                     <RouteIcon className="h-3.5 w-3.5" />
                     Rota Noktası Yap
@@ -441,34 +449,34 @@ export default function IstanbulMap({
               }}
             >
               <Popup className="istanbul-dark-popup" maxWidth={290} minWidth={240}>
-                <div className="space-y-2 text-slate-100">
+                <div className="space-y-2 text-slate-900 dark:text-slate-100">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/20 px-2 py-0.5 text-[11px] font-medium text-teal-300">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/20 px-2 py-0.5 text-[11px] font-medium text-teal-700 dark:text-teal-300">
                       <MapPin className="h-3 w-3" />
                       {post.district}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] text-rose-300">
-                      <Heart className="h-3 w-3 fill-rose-400 text-rose-400" />
+                    <span className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-300">
+                      <Heart className="h-3 w-3 fill-rose-500 text-rose-500 dark:fill-rose-400 dark:text-rose-400" />
                       {post.likes}
                     </span>
                   </div>
 
-                  <h4 className="text-sm font-semibold leading-snug text-white">
+                  <h4 className="text-sm font-semibold leading-snug text-slate-900 dark:text-white">
                     {post.title}
                   </h4>
 
-                  <p className="line-clamp-3 text-xs leading-relaxed text-slate-300">
+                  <p className="line-clamp-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                     {post.description}
                   </p>
 
                   {post.transitTip && (
-                    <div className="flex items-start gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/90 px-2.5 py-1.5 text-[11px] text-amber-200/90">
-                      <TrainFront className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" />
+                    <div className="flex items-start gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] text-amber-800 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-amber-200/90">
+                      <TrainFront className="mt-0.5 h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
                       <span>{post.transitTip}</span>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between border-t border-slate-800 pt-1.5 text-[11px] text-slate-400">
+                  <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     <span className="inline-flex items-center gap-1">
                       <User className="h-3 w-3" />@{post.username}
                     </span>
