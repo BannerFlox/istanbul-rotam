@@ -22,6 +22,7 @@ import {
   formatRelativeDate,
   uploadPostImage,
 } from "@/lib/supabasePosts";
+import { findStepByStepTransitRoute } from "@/lib/transitRouter";
 import {
   AuthUserProfile,
   CardType,
@@ -29,7 +30,8 @@ import {
   MetrobusTierId,
   NewPostPayload,
   PlacePost,
-  RailStation,
+  RailLine,
+  RailNetworkData,
   RouteWaypoint,
   ToastMessage,
   TransitVehicle,
@@ -43,6 +45,7 @@ import {
   NominatimPlace,
 } from "@/components/map/LocationSearch";
 import { NewPostModal } from "@/components/map/NewPostModal";
+import { RailLegend } from "@/components/map/RailLegend";
 import {
   CalculatedRouteData,
   RoutePlanner,
@@ -77,18 +80,22 @@ export function AppShell() {
   } | null>(null);
   const [mobileMode, setMobileMode] = useState<MobileViewMode>("peek");
 
-  // İBB Ulaşım Katmanları
-  const [railStations, setRailStations] = useState<RailStation[]>([]);
-  const [showRailStations, setShowRailStations] = useState(false);
+  // İBB Raylı Sistemler & İETT Ulaşım Katmanları (Varsayılan olarak aktif & yapım hatları şeffaf açık)
+  const [railNetwork, setRailNetwork] = useState<RailNetworkData | null>(null);
+  const [showRailNetwork, setShowRailNetwork] = useState(true);
+  const [showConstructionLines, setShowConstructionLines] = useState(true);
   const [isLoadingRail, setIsLoadingRail] = useState(false);
+  const [focusedLine, setFocusedLine] = useState<RailLine | null>(null);
+  const [focusLineTick, setFocusLineTick] = useState(0);
 
   const [iettRoutes, setIettRoutes] = useState<IettRoute[]>([]);
   const [showIettRoutes, setShowIettRoutes] = useState(false);
   const [isLoadingIett, setIsLoadingIett] = useState(false);
   const [iettFilterCode, setIettFilterCode] = useState("");
 
-  // Rota Oluşturma Modu
+  // Rota Oluşturma Modu & Adım Adım Toplu Taşıma Rehberi
   const [routeMode, setRouteMode] = useState(false);
+  const [plannerMode, setPlannerMode] = useState<"transit" | "manual">("transit");
   const [waypoints, setWaypoints] = useState<RouteWaypoint[]>([]);
   const [routeResult, setRouteResult] = useState<{
     key: string;
@@ -106,7 +113,24 @@ export function AppShell() {
 
   const routeData = waypoints.length >= 2 ? routeResult?.data ?? null : null;
   const isCalculatingRoute =
-    waypoints.length >= 2 && routeResult?.key !== waypointsKey;
+    plannerMode === "manual" &&
+    waypoints.length >= 2 &&
+    routeResult?.key !== waypointsKey;
+
+  // Adım adım toplu taşıma rotası (Başlangıç A -> Varış B)
+  const transitItinerary = useMemo(() => {
+    if (plannerMode !== "transit" || !railNetwork || waypoints.length < 2) {
+      return null;
+    }
+    const origin = waypoints[0];
+    const destination = waypoints[waypoints.length - 1];
+    return findStepByStepTransitRoute(
+      railNetwork,
+      origin,
+      destination,
+      cardType
+    );
+  }, [plannerMode, railNetwork, waypoints, cardType]);
 
   // Nominatim Konum Arama
   const [searchedPlace, setSearchedPlace] = useState<NominatimPlace | null>(null);
@@ -146,9 +170,29 @@ export function AppShell() {
     }
     notify(
       "info",
-      nextTheme === "light" ? "Açık tema etkinleştirildi." : "Koyu tema etkinleştirildi."
+      nextTheme === "light"
+        ? "Açık tema etkinleştirildi."
+        : "Koyu tema etkinleştirildi."
     );
   }, [notify]);
+
+  // Raylı Sistemler Ağ Haritası verisini yükle (hem harita hem rota rehberi için)
+  useEffect(() => {
+    let active = true;
+    fetch("/data/rail-network.json")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: RailNetworkData | null) => {
+        if (active && data) {
+          setRailNetwork(data);
+        }
+      })
+      .catch(() => {
+        // sessizce geç
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Gönderileri Supabase'den veya yedek mockPosts'tan yükle
   const loadFeed = useCallback(async (userId?: string | null) => {
@@ -158,7 +202,9 @@ export function AppShell() {
       setPosts(result.posts);
       setIsLiveFeed(true);
     } else {
-      setPosts(mockPosts.map((p) => ({ ...p, comments: p.comments ?? [], isMock: true })));
+      setPosts(
+        mockPosts.map((p) => ({ ...p, comments: p.comments ?? [], isMock: true }))
+      );
       setIsLiveFeed(false);
     }
     setIsLoadingPosts(false);
@@ -258,9 +304,9 @@ export function AppShell() {
     };
   }, [isLiveFeed, currentUser?.id, loadFeed]);
 
-  // Rota noktaları veya araçlar değiştiğinde OSRM / Haversine hesapla
+  // Manuel karayolu modunda OSRM / Haversine hesapla
   useEffect(() => {
-    if (waypoints.length < 2) {
+    if (plannerMode !== "manual" || waypoints.length < 2) {
       return;
     }
 
@@ -281,7 +327,7 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [waypoints, vehicles, waypointsKey, notify]);
+  }, [plannerMode, waypoints, vehicles, waypointsKey, notify]);
 
   const allDistricts = useMemo(() => {
     const unique = Array.from(new Set(posts.map((p) => p.district)));
@@ -315,24 +361,23 @@ export function AppShell() {
   }, [iettRoutes, iettFilterCode]);
 
   const handleToggleRail = useCallback(async () => {
-    if (!showRailStations && railStations.length === 0) {
+    if (!showRailNetwork && !railNetwork) {
       setIsLoadingRail(true);
       try {
-        const res = await fetch("/data/rail-stations.json");
-        if (!res.ok) throw new Error("Raylı sistem verisi yüklenemedi.");
-        const data = (await res.json()) as RailStation[];
-        setRailStations(data);
-        setShowRailStations(true);
-        notify("success", `${data.length} raylı sistem istasyonu haritaya eklendi.`);
+        const res = await fetch("/data/rail-network.json");
+        if (!res.ok) throw new Error("Raylı sistem ağ verisi yüklenemedi.");
+        const data = (await res.json()) as RailNetworkData;
+        setRailNetwork(data);
+        setShowRailNetwork(true);
       } catch {
-        notify("error", "Raylı sistem istasyonları yüklenirken hata oluştu.");
+        notify("error", "Raylı sistemler ağı yüklenirken hata oluştu.");
       } finally {
         setIsLoadingRail(false);
       }
       return;
     }
-    setShowRailStations((prev) => !prev);
-  }, [showRailStations, railStations.length, notify]);
+    setShowRailNetwork((prev) => !prev);
+  }, [showRailNetwork, railNetwork, notify]);
 
   const handleToggleIett = useCallback(async () => {
     if (!showIettRoutes && iettRoutes.length === 0) {
@@ -632,9 +677,52 @@ export function AppShell() {
     });
   }, []);
 
+  const handleSetOriginPreset = useCallback(
+    (hub: { label: string; lat: number; lng: number }) => {
+      setWaypoints((prev) => [
+        {
+          id: `wp-hub-${Date.now()}`,
+          label: hub.label,
+          lat: hub.lat,
+          lng: hub.lng,
+        },
+        ...prev,
+      ]);
+    },
+    []
+  );
+
+  const handleUseCurrentLocation = useCallback(() => {
+    if (!("geolocation" in navigator)) {
+      notify("error", "Tarayıcınız konum servisini desteklemiyor.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setWaypoints((prev) => [
+          {
+            id: `wp-gps-${Date.now()}`,
+            label: "Mevcut Konumum",
+            lat,
+            lng,
+          },
+          ...prev,
+        ]);
+        notify("success", "Mevcut konumunuz başlangıç noktası olarak eklendi.");
+      },
+      () => {
+        notify("error", "Konum izni alınamadı. Haritadan veya semt listesinden seçebilirsiniz.");
+      },
+      { enableHighAccuracy: true, timeout: 7000 }
+    );
+  }, [notify]);
+
   const handleRouteToPost = useCallback(
     (post: PlacePost) => {
       setRouteMode(true);
+      setPlannerMode("transit");
       setMobileMode("map");
       setWaypoints((prev) => {
         const dest: RouteWaypoint = {
@@ -653,7 +741,7 @@ export function AppShell() {
       });
       notify(
         "info",
-        `"${post.title}" varış noktası olarak rota planlayıcıya eklendi.`
+        `"${post.title}" varış noktası olarak rota rehberine eklendi.`
       );
     },
     [notify]
@@ -705,6 +793,11 @@ export function AppShell() {
     resetMapViewRef.current?.();
   }, []);
 
+  const activeLineCount =
+    railNetwork?.lines.filter((l) => l.status === "active").length ?? 0;
+  const constructionLineCount =
+    railNetwork?.lines.filter((l) => l.status === "construction").length ?? 0;
+
   const drawerHeightClass =
     mobileMode === "full"
       ? "h-[82dvh]"
@@ -744,12 +837,17 @@ export function AppShell() {
           posts={filteredPosts}
           selectedPostId={selectedPostId}
           selectionTick={selectionTick}
-          railStations={railStations}
-          showRailStations={showRailStations}
+          railNetwork={railNetwork}
+          showRailNetwork={showRailNetwork}
+          showConstructionLines={showConstructionLines}
+          focusedLine={focusedLine}
+          focusLineTick={focusLineTick}
           iettRoutes={filteredIettRoutes}
           showIettRoutes={showIettRoutes}
           routeMode={routeMode}
+          plannerMode={plannerMode}
           waypoints={waypoints}
+          transitItinerary={transitItinerary}
           routeData={routeData}
           searchedPlace={searchedPlace}
           searchTick={searchTick}
@@ -757,6 +855,9 @@ export function AppShell() {
           onMapClickForRoute={handleAddWaypointFromMap}
           onAddPostAtLocation={handleAddPostAtLocation}
           onAddWaypointFromPlace={handleAddWaypointFromPlace}
+          onConstructionNotice={(name) =>
+            notify("info", `${name}: Yapımı Devam Ediyor (Henüz Açılmadı).`)
+          }
           onResetViewRef={(fn) => {
             resetMapViewRef.current = fn;
           }}
@@ -828,14 +929,20 @@ export function AppShell() {
               </button>
 
               <LayerControl
-                showRailStations={showRailStations}
+                showRailNetwork={showRailNetwork}
+                showConstructionLines={showConstructionLines}
                 showIettRoutes={showIettRoutes}
                 isLoadingRail={isLoadingRail}
                 isLoadingIett={isLoadingIett}
-                railCount={railStations.length}
+                railStationCount={railNetwork?.stations.length ?? 0}
+                activeLineCount={activeLineCount}
+                constructionLineCount={constructionLineCount}
                 iettCount={iettRoutes.length}
                 iettFilterCode={iettFilterCode}
                 onToggleRail={handleToggleRail}
+                onToggleConstruction={() =>
+                  setShowConstructionLines((prev) => !prev)
+                }
                 onToggleIett={handleToggleIett}
                 onIettFilterChange={setIettFilterCode}
               />
@@ -883,17 +990,20 @@ export function AppShell() {
           </div>
         </div>
 
-        {/* Yüzen Rota Planlayıcı Paneli */}
+        {/* Yüzen Rota Planlayıcı Paneli (Sol Alt) */}
         {routeMode && (
           <div className="pointer-events-none absolute bottom-20 left-3 z-[1040] sm:bottom-4 sm:left-4">
             <RoutePlanner
               isOpen={routeMode}
+              plannerMode={plannerMode}
               waypoints={waypoints}
+              transitItinerary={transitItinerary}
               routeData={routeData}
               isCalculating={isCalculatingRoute}
               cardType={cardType}
               metrobusTierId={metrobusTierId}
               vehicles={vehicles}
+              onModeChange={setPlannerMode}
               onClose={() => setRouteMode(false)}
               onCardTypeChange={setCardType}
               onMetrobusTierChange={setMetrobusTierId}
@@ -908,9 +1018,27 @@ export function AppShell() {
                 setWaypoints([]);
                 setRouteResult(null);
               }}
+              onSwapWaypoints={() =>
+                setWaypoints((prev) => [...prev].reverse())
+              }
+              onSetOriginPreset={handleSetOriginPreset}
+              onUseCurrentLocation={handleUseCurrentLocation}
             />
           </div>
         )}
+
+        {/* Sağ Alt: Raylı Sistemler Ağ Haritası Lejantı */}
+        <div className="pointer-events-none absolute bottom-20 right-3 z-[1030] sm:bottom-4 sm:right-4">
+          <RailLegend
+            lines={railNetwork?.lines ?? []}
+            showRailNetwork={showRailNetwork}
+            showConstructionLines={showConstructionLines}
+            onFocusLine={(line) => {
+              setFocusedLine(line);
+              setFocusLineTick((prev) => prev + 1);
+            }}
+          />
+        </div>
       </main>
 
       {/* Mobil Alt Çekmece / Sekme Yapısı */}
@@ -918,7 +1046,6 @@ export function AppShell() {
         aria-label="Mobil sosyal akış çekmecesi"
         className={`fixed inset-x-0 bottom-0 z-[1050] flex flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white/95 shadow-[0_-16px_40px_rgba(15,23,42,0.18)] backdrop-blur-xl transition-all duration-300 lg:hidden dark:border-slate-800 dark:bg-slate-950/95 dark:shadow-[0_-16px_40px_rgba(0,0,0,0.65)] ${drawerHeightClass}`}
       >
-        {/* Çekmece Üst Kontrol Çubuğu */}
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800/80">
           <button
             type="button"
@@ -950,7 +1077,6 @@ export function AppShell() {
             </div>
           </button>
 
-          {/* Hızlı Sekme Anahtarı */}
           <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
             <button
               type="button"
@@ -981,7 +1107,6 @@ export function AppShell() {
           </div>
         </div>
 
-        {/* Çekmece İçeriği */}
         {mobileMode !== "map" && (
           <div className="min-h-0 flex-1 overflow-hidden">
             <FeedSidebar

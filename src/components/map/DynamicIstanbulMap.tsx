@@ -5,8 +5,10 @@ import { Compass } from "lucide-react";
 import {
   IettRoute,
   PlacePost,
-  RailStation,
+  RailLine,
+  RailNetworkData,
   RouteWaypoint,
+  TransitItinerary,
 } from "@/types";
 import { CalculatedRouteData } from "@/components/transit/RoutePlanner";
 import { NominatimPlace } from "@/components/map/LocationSearch";
@@ -29,12 +31,17 @@ interface DynamicIstanbulMapProps {
   posts: PlacePost[];
   selectedPostId: string | null;
   selectionTick: number;
-  railStations: RailStation[];
-  showRailStations: boolean;
+  railNetwork: RailNetworkData | null;
+  showRailNetwork: boolean;
+  showConstructionLines: boolean;
+  focusedLine: RailLine | null;
+  focusLineTick: number;
   iettRoutes: IettRoute[];
   showIettRoutes: boolean;
   routeMode: boolean;
+  plannerMode: "transit" | "manual";
   waypoints: RouteWaypoint[];
+  transitItinerary: TransitItinerary | null;
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
@@ -42,6 +49,7 @@ interface DynamicIstanbulMapProps {
   onMapClickForRoute: (lat: number, lng: number) => void;
   onAddPostAtLocation: (place: NominatimPlace) => void;
   onAddWaypointFromPlace: (place: NominatimPlace) => void;
+  onConstructionNotice: (name: string) => void;
   onResetViewRef?: (resetFn: () => void) => void;
 }
 

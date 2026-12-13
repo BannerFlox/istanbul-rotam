@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import L from "leaflet";
 import {
   CircleMarker,
@@ -10,14 +10,17 @@ import {
   Polyline,
   Popup,
   TileLayer,
+  Tooltip,
   useMap,
   useMapEvents,
 } from "react-leaflet";
 import {
+  AlertCircle,
   Bus,
   Heart,
   MapPin,
   Plus,
+  Repeat,
   Route as RouteIcon,
   TrainFront,
   User,
@@ -25,8 +28,11 @@ import {
 import {
   IettRoute,
   PlacePost,
-  RailStation,
+  RailLine,
+  RailNetworkData,
+  RailNetworkStation,
   RouteWaypoint,
+  TransitItinerary,
 } from "@/types";
 import { CalculatedRouteData } from "@/components/transit/RoutePlanner";
 import { NominatimPlace } from "@/components/map/LocationSearch";
@@ -38,12 +44,17 @@ interface IstanbulMapProps {
   posts: PlacePost[];
   selectedPostId: string | null;
   selectionTick: number;
-  railStations: RailStation[];
-  showRailStations: boolean;
+  railNetwork: RailNetworkData | null;
+  showRailNetwork: boolean;
+  showConstructionLines: boolean;
+  focusedLine: RailLine | null;
+  focusLineTick: number;
   iettRoutes: IettRoute[];
   showIettRoutes: boolean;
   routeMode: boolean;
+  plannerMode: "transit" | "manual";
   waypoints: RouteWaypoint[];
+  transitItinerary: TransitItinerary | null;
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
@@ -51,6 +62,7 @@ interface IstanbulMapProps {
   onMapClickForRoute: (lat: number, lng: number) => void;
   onAddPostAtLocation: (place: NominatimPlace) => void;
   onAddWaypointFromPlace: (place: NominatimPlace) => void;
+  onConstructionNotice: (name: string) => void;
   onResetViewRef?: (resetFn: () => void) => void;
 }
 
@@ -71,7 +83,10 @@ function createPinIcon(isActive: boolean): L.DivIcon {
   });
 }
 
-function createWaypointIcon(label: string, variant: "start" | "mid" | "end"): L.DivIcon {
+function createWaypointIcon(
+  label: string,
+  variant: "start" | "mid" | "end"
+): L.DivIcon {
   const bg =
     variant === "start"
       ? "#10b981"
@@ -100,19 +115,16 @@ function createSearchIcon(): L.DivIcon {
   });
 }
 
-function getRailColor(type: string): string {
-  const lower = type.toLocaleLowerCase("tr-TR");
-  if (lower.includes("banliyö") || lower.includes("marmaray")) return "#f59e0b";
-  if (lower.includes("tramvay")) return "#10b981";
-  if (lower.includes("metro")) return "#38bdf8";
-  return "#fb7185";
-}
-
 interface MapControllerProps {
   selectedPost: PlacePost | null;
   selectionTick: number;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
+  focusedLine: RailLine | null;
+  focusLineTick: number;
+  stationMap: Map<string, RailNetworkStation>;
+  transitItinerary: TransitItinerary | null;
+  plannerMode: "transit" | "manual";
   routeMode: boolean;
   markerRefs: React.MutableRefObject<Record<string, L.Marker | null>>;
   searchMarkerRef: React.MutableRefObject<L.Marker | null>;
@@ -125,6 +137,11 @@ function MapController({
   selectionTick,
   searchedPlace,
   searchTick,
+  focusedLine,
+  focusLineTick,
+  stationMap,
+  transitItinerary,
+  plannerMode,
   routeMode,
   markerRefs,
   searchMarkerRef,
@@ -195,6 +212,26 @@ function MapController({
     return () => window.clearTimeout(timer);
   }, [map, searchedPlace, searchTick, searchMarkerRef]);
 
+  useEffect(() => {
+    if (!focusedLine) return;
+    const pts = focusedLine.stationIds
+      .map((id) => stationMap.get(id))
+      .filter((s): s is RailNetworkStation => Boolean(s))
+      .map((s): [number, number] => [s.lat, s.lng]);
+
+    if (pts.length >= 2) {
+      map.fitBounds(pts, { padding: [45, 45], duration: 0.9 });
+    }
+  }, [map, focusedLine, focusLineTick, stationMap]);
+
+  useEffect(() => {
+    if (plannerMode !== "transit" || !transitItinerary) return;
+    const pts = transitItinerary.steps.flatMap((s) => s.coordinates);
+    if (pts.length >= 2) {
+      map.fitBounds(pts, { padding: [55, 55], maxZoom: 15, duration: 0.9 });
+    }
+  }, [map, transitItinerary, plannerMode]);
+
   return null;
 }
 
@@ -202,12 +239,17 @@ export default function IstanbulMap({
   posts,
   selectedPostId,
   selectionTick,
-  railStations,
-  showRailStations,
+  railNetwork,
+  showRailNetwork,
+  showConstructionLines,
+  focusedLine,
+  focusLineTick,
   iettRoutes,
   showIettRoutes,
   routeMode,
+  plannerMode,
   waypoints,
+  transitItinerary,
   routeData,
   searchedPlace,
   searchTick,
@@ -215,6 +257,7 @@ export default function IstanbulMap({
   onMapClickForRoute,
   onAddPostAtLocation,
   onAddWaypointFromPlace,
+  onConstructionNotice,
   onResetViewRef,
 }: IstanbulMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({});
@@ -228,6 +271,36 @@ export default function IstanbulMap({
   const selectedPost = useMemo(
     () => posts.find((post) => post.id === selectedPostId) ?? null,
     [posts, selectedPostId]
+  );
+
+  const stationMap = useMemo(() => {
+    const map = new Map<string, RailNetworkStation>();
+    if (railNetwork) {
+      for (const s of railNetwork.stations) {
+        map.set(s.id, s);
+      }
+    }
+    return map;
+  }, [railNetwork]);
+
+  const lineMap = useMemo(() => {
+    const map = new Map<string, RailLine>();
+    if (railNetwork) {
+      for (const l of railNetwork.lines) {
+        map.set(l.id, l);
+      }
+    }
+    return map;
+  }, [railNetwork]);
+
+  const activeRailLines = useMemo(
+    () => railNetwork?.lines.filter((l) => l.status === "active") ?? [],
+    [railNetwork]
+  );
+
+  const constructionRailLines = useMemo(
+    () => railNetwork?.lines.filter((l) => l.status === "construction") ?? [],
+    [railNetwork]
   );
 
   return (
@@ -251,6 +324,11 @@ export default function IstanbulMap({
           selectionTick={selectionTick}
           searchedPlace={searchedPlace}
           searchTick={searchTick}
+          focusedLine={focusedLine}
+          focusLineTick={focusLineTick}
+          stationMap={stationMap}
+          transitItinerary={transitItinerary}
+          plannerMode={plannerMode}
           routeMode={routeMode}
           markerRefs={markerRefs}
           searchMarkerRef={searchMarkerRef}
@@ -268,7 +346,7 @@ export default function IstanbulMap({
               pathOptions={{
                 color: "#f59e0b",
                 weight: 2.2,
-                opacity: 0.55,
+                opacity: 0.45,
               }}
             >
               <Popup className="istanbul-dark-popup" maxWidth={260}>
@@ -295,61 +373,380 @@ export default function IstanbulMap({
             </Polyline>
           ))}
 
-        {/* Raylı Sistem İstasyonları Katmanı */}
-        {showRailStations &&
-          railStations.map((station) => {
-            const color = getRailColor(station.type);
+        {/* YAPIMI DEVAM EDEN RAYLI SİSTEM HATLARI (Düşük Opaklık 0.35 + Kesikli) */}
+        {showRailNetwork &&
+          showConstructionLines &&
+          constructionRailLines.map((line) => {
+            const coords = line.stationIds
+              .map((sid) => stationMap.get(sid))
+              .filter((s): s is RailNetworkStation => Boolean(s))
+              .map((s): [number, number] => [s.lat, s.lng]);
+            if (coords.length < 2) return null;
+
+            return (
+              <Polyline
+                key={`rail-const-${line.id}`}
+                positions={coords}
+                pathOptions={{
+                  color: line.color,
+                  weight: 3.5,
+                  opacity: 0.35,
+                  dashArray: "7 7",
+                }}
+                eventHandlers={{
+                  click: () => onConstructionNotice(line.name),
+                }}
+              >
+                <Tooltip sticky>
+                  <span className="text-xs font-semibold">
+                    {line.code} · {line.terminals} (Yapımı Devam Ediyor)
+                  </span>
+                </Tooltip>
+                <Popup className="istanbul-dark-popup" maxWidth={270}>
+                  <div className="space-y-2 text-xs text-slate-900 dark:text-slate-100">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-300">
+                      <AlertCircle className="h-3 w-3" />
+                      Yapımı Devam Ediyor (Henüz Açılmadı)
+                    </div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {line.name}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      Güzergah: <strong>{line.terminals}</strong>
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Bu hat işletmeye açılmadığı için aktif rota hesaplamasına
+                      dahil edilmez.
+                    </p>
+                  </div>
+                </Popup>
+              </Polyline>
+            );
+          })}
+
+        {/* MEVCUT (İŞLETMEDEKİ) RAYLI SİSTEM HATLARI (Canlı Opaklık 0.95 + Kalın) */}
+        {showRailNetwork &&
+          activeRailLines.map((line) => {
+            const coords = line.stationIds
+              .map((sid) => stationMap.get(sid))
+              .filter((s): s is RailNetworkStation => Boolean(s))
+              .map((s): [number, number] => [s.lat, s.lng]);
+
+            const spurCoords = line.spurStationIds
+              ? line.spurStationIds
+                  .map((sid) => stationMap.get(sid))
+                  .filter((s): s is RailNetworkStation => Boolean(s))
+                  .map((s): [number, number] => [s.lat, s.lng])
+              : [];
+
+            return (
+              <Fragment key={`rail-act-${line.id}`}>
+                {coords.length >= 2 && (
+                  <Polyline
+                    positions={coords}
+                    pathOptions={{
+                      color: line.color,
+                      weight: line.type === "Metrobüs" ? 3.5 : 4.5,
+                      opacity: line.type === "Metrobüs" ? 0.8 : 0.95,
+                    }}
+                  >
+                    <Tooltip sticky>
+                      <span className="text-xs font-semibold">
+                        {line.code} · {line.terminals}
+                      </span>
+                    </Tooltip>
+                    <Popup className="istanbul-dark-popup" maxWidth={270}>
+                      <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                            style={{ backgroundColor: line.color }}
+                          >
+                            <TrainFront className="h-3 w-3" />
+                            {line.code}
+                          </span>
+                          <span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                            İşletmede · {line.stationIds.length} durak
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {line.name}
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          Başlangıç–Bitiş: <strong>{line.terminals}</strong>
+                        </p>
+                      </div>
+                    </Popup>
+                  </Polyline>
+                )}
+
+                {spurCoords.length >= 2 && (
+                  <Polyline
+                    positions={spurCoords}
+                    pathOptions={{
+                      color: line.color,
+                      weight: 4.5,
+                      opacity: 0.95,
+                    }}
+                  >
+                    <Tooltip sticky>
+                      <span className="text-xs font-semibold">
+                        {line.code} · Sanayi Mah. – Seyrantepe Kolu
+                      </span>
+                    </Tooltip>
+                  </Polyline>
+                )}
+              </Fragment>
+            );
+          })}
+
+        {/* İSTASYONLAR, TERMİNALLER VE AKTARMA HALKALARI */}
+        {showRailNetwork &&
+          railNetwork?.stations.map((station) => {
+            const isConstructionOnly = station.status === "construction";
+            if (isConstructionOnly && !showConstructionLines) return null;
+
+            const primaryColor = isConstructionOnly
+              ? lineMap.get(station.constructionLineIds[0])?.color ?? "#94a3b8"
+              : lineMap.get(station.activeLineIds[0])?.color ?? "#14b8a6";
+
+            const activeLineObjects = station.activeLineIds
+              .map((lid) => lineMap.get(lid))
+              .filter((l): l is RailLine => Boolean(l));
+
+            const constructionLineObjects = station.constructionLineIds
+              .map((lid) => lineMap.get(lid))
+              .filter((l): l is RailLine => Boolean(l));
+
+            const stationPopup = (
+              <Popup className="istanbul-dark-popup" maxWidth={275}>
+                <div className="space-y-2 text-xs text-slate-900 dark:text-slate-100">
+                  {isConstructionOnly ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-300">
+                      <AlertCircle className="h-3 w-3" />
+                      Yapımı Devam Ediyor (Henüz Açılmadı)
+                    </span>
+                  ) : station.isTransfer ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">
+                      <Repeat className="h-3 w-3" />
+                      Aktarma İstasyonu
+                    </span>
+                  ) : station.isTerminal ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                      Hat Başı / Sonu
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-medium text-teal-700 dark:text-teal-300">
+                      İstasyon / Durak
+                    </span>
+                  )}
+
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {station.name}
+                  </p>
+
+                  {activeLineObjects.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                        Geçen Aktif Hatlar
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {activeLineObjects.map((l) => (
+                          <span
+                            key={l.id}
+                            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                            style={{ backgroundColor: l.color }}
+                          >
+                            {l.code}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {showConstructionLines && constructionLineObjects.length > 0 && (
+                    <div className="space-y-1 border-t border-slate-200 pt-1.5 dark:border-slate-800">
+                      <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">
+                        Yapımı Devam Eden Hat Bağlantısı:
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {constructionLineObjects.map((l) => (
+                          <span
+                            key={l.id}
+                            className="inline-flex items-center rounded-full border border-dashed px-2 py-0.5 text-[10px] font-semibold opacity-75"
+                            style={{ borderColor: l.color, color: l.color }}
+                          >
+                            {l.code}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </Popup>
+            );
+
+            if (isConstructionOnly) {
+              return (
+                <CircleMarker
+                  key={station.id}
+                  center={[station.lat, station.lng]}
+                  radius={3.8}
+                  renderer={canvasRenderer}
+                  pathOptions={{
+                    color: primaryColor,
+                    weight: 1.5,
+                    opacity: 0.35,
+                    fillColor: "#ffffff",
+                    fillOpacity: 0.35,
+                  }}
+                  eventHandlers={{
+                    click: () => onConstructionNotice(station.name),
+                  }}
+                >
+                  <Tooltip>
+                    <span className="text-xs">
+                      {station.name} (Yapımı Devam Ediyor)
+                    </span>
+                  </Tooltip>
+                  {stationPopup}
+                </CircleMarker>
+              );
+            }
+
+            if (station.isTransfer) {
+              // Çift / Birleşik Aktarma Halkası
+              return (
+                <Fragment key={station.id}>
+                  <CircleMarker
+                    center={[station.lat, station.lng]}
+                    radius={7.5}
+                    renderer={canvasRenderer}
+                    pathOptions={{
+                      color: "#0f172a",
+                      weight: 2.2,
+                      fillColor: "#ffffff",
+                      fillOpacity: 1,
+                    }}
+                  >
+                    <Tooltip>
+                      <span className="text-xs font-semibold">
+                        {station.name} (
+                        {activeLineObjects.map((l) => l.code).join(" · ")})
+                      </span>
+                    </Tooltip>
+                    {stationPopup}
+                  </CircleMarker>
+                  <CircleMarker
+                    center={[station.lat, station.lng]}
+                    radius={3.8}
+                    renderer={canvasRenderer}
+                    interactive={false}
+                    pathOptions={{
+                      color: primaryColor,
+                      weight: 2,
+                      fillColor: "#ffffff",
+                      fillOpacity: 1,
+                    }}
+                  />
+                </Fragment>
+              );
+            }
+
+            if (station.isTerminal) {
+              // Hat Başı-Sonu (Terminal)
+              return (
+                <CircleMarker
+                  key={station.id}
+                  center={[station.lat, station.lng]}
+                  radius={5.5}
+                  renderer={canvasRenderer}
+                  pathOptions={{
+                    color: "#ffffff",
+                    weight: 2,
+                    fillColor: "#0f172a",
+                    fillOpacity: 1,
+                  }}
+                >
+                  <Tooltip>
+                    <span className="text-xs font-semibold">
+                      {station.name} (
+                      {activeLineObjects.map((l) => l.code).join(" · ")})
+                    </span>
+                  </Tooltip>
+                  {stationPopup}
+                </CircleMarker>
+              );
+            }
+
+            // Normal İstasyon-Durak
             return (
               <CircleMarker
                 key={station.id}
                 center={[station.lat, station.lng]}
-                radius={5.5}
+                radius={3.8}
                 renderer={canvasRenderer}
                 pathOptions={{
-                  color: "#020617",
-                  weight: 1.5,
-                  fillColor: color,
-                  fillOpacity: 0.92,
+                  color: primaryColor,
+                  weight: 2,
+                  fillColor: "#ffffff",
+                  fillOpacity: 0.96,
                 }}
               >
-                <Popup className="istanbul-dark-popup" maxWidth={260}>
-                  <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-slate-950"
-                        style={{ backgroundColor: color }}
-                      >
-                        <TrainFront className="h-3 w-3" />
-                        {station.type}
-                      </span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                        {station.status}
-                      </span>
-                    </div>
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                      {station.name}
-                    </p>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                      {station.line}
-                    </p>
-                  </div>
-                </Popup>
+                <Tooltip>
+                  <span className="text-xs">
+                    {station.name} (
+                    {activeLineObjects.map((l) => l.code).join(" · ")})
+                  </span>
+                </Tooltip>
+                {stationPopup}
               </CircleMarker>
             );
           })}
 
-        {/* Hesaplanan Rota Çizgisi */}
-        {routeData && routeData.coordinates.length >= 2 && (
-          <Polyline
-            positions={routeData.coordinates}
-            pathOptions={{
-              color: routeData.isFallback ? "#f59e0b" : "#14b8a6",
-              weight: 5,
-              opacity: 0.92,
-              dashArray: routeData.isFallback ? "8 8" : undefined,
-            }}
-          />
-        )}
+        {/* ADIM ADIM TOPLU TAŞIMA ROTA ÇİZİMİ */}
+        {plannerMode === "transit" &&
+          transitItinerary &&
+          transitItinerary.steps.map((step) => {
+            if (step.coordinates.length < 2) return null;
+            const isWalkOrTransfer =
+              step.kind === "walk" || step.kind === "transfer";
+            return (
+              <Polyline
+                key={`itin-line-${step.id}`}
+                positions={step.coordinates}
+                pathOptions={{
+                  color: isWalkOrTransfer
+                    ? "#38bdf8"
+                    : step.lineColor ?? "#14b8a6",
+                  weight: isWalkOrTransfer ? 4 : 7,
+                  opacity: 0.98,
+                  dashArray: isWalkOrTransfer ? "6 8" : undefined,
+                }}
+              >
+                <Tooltip sticky>
+                  <span className="text-xs font-semibold">
+                    {step.title} · {step.durationMin} dk
+                  </span>
+                </Tooltip>
+              </Polyline>
+            );
+          })}
+
+        {/* MANUEL / OSRM KARAYOLU ROTA ÇİZİMİ */}
+        {plannerMode === "manual" &&
+          routeData &&
+          routeData.coordinates.length >= 2 && (
+            <Polyline
+              positions={routeData.coordinates}
+              pathOptions={{
+                color: routeData.isFallback ? "#f59e0b" : "#14b8a6",
+                weight: 5,
+                opacity: 0.92,
+                dashArray: routeData.isFallback ? "8 8" : undefined,
+              }}
+            />
+          )}
 
         {/* Rota Noktaları */}
         {waypoints.map((wp, idx) => {

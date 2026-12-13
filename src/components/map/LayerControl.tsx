@@ -1,36 +1,55 @@
 "use client";
 
 import { useState } from "react";
-import { Bus, Layers, Loader2, Search, TrainFront, X } from "lucide-react";
+import {
+  Bus,
+  Construction,
+  Layers,
+  Loader2,
+  Search,
+  TrainFront,
+  X,
+} from "lucide-react";
 
 interface LayerControlProps {
-  showRailStations: boolean;
+  showRailNetwork: boolean;
+  showConstructionLines: boolean;
   showIettRoutes: boolean;
   isLoadingRail: boolean;
   isLoadingIett: boolean;
-  railCount: number;
+  railStationCount: number;
+  activeLineCount: number;
+  constructionLineCount: number;
   iettCount: number;
   iettFilterCode: string;
   onToggleRail: () => void;
+  onToggleConstruction: () => void;
   onToggleIett: () => void;
   onIettFilterChange: (code: string) => void;
 }
 
 export function LayerControl({
-  showRailStations,
+  showRailNetwork,
+  showConstructionLines,
   showIettRoutes,
   isLoadingRail,
   isLoadingIett,
-  railCount,
+  railStationCount,
+  activeLineCount,
+  constructionLineCount,
   iettCount,
   iettFilterCode,
   onToggleRail,
+  onToggleConstruction,
   onToggleIett,
   onIettFilterChange,
 }: LayerControlProps) {
   const [isOpen, setIsOpen] = useState(false);
 
-  const activeCount = (showRailStations ? 1 : 0) + (showIettRoutes ? 1 : 0);
+  const activeCount =
+    (showRailNetwork ? 1 : 0) +
+    (showRailNetwork && showConstructionLines ? 1 : 0) +
+    (showIettRoutes ? 1 : 0);
 
   return (
     <div className="relative">
@@ -54,7 +73,7 @@ export function LayerControl({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-11 z-[1100] w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 text-slate-900 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95 dark:text-slate-100">
+        <div className="absolute right-0 top-11 z-[1100] w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 text-slate-900 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95 dark:text-slate-100">
           <div className="mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2 dark:border-slate-800/80">
             <span className="text-xs font-semibold text-slate-900 dark:text-white">
               İBB Ulaşım Katmanları
@@ -70,7 +89,7 @@ export function LayerControl({
           </div>
 
           <div className="space-y-2.5">
-            {/* Raylı Sistem İstasyonları */}
+            {/* Raylı Sistemler Ağ Haritası (Mevcut Hatlar) */}
             <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 transition-colors hover:border-slate-300 dark:border-slate-800/90 dark:bg-slate-900/60 dark:hover:border-slate-700">
               <div className="flex items-start gap-2.5">
                 <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-300">
@@ -82,43 +101,55 @@ export function LayerControl({
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Raylı Sistem İstasyonları
+                    Raylı Sistemler Ağ Haritası
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Metro, Marmaray, Tramvay
-                    {railCount > 0 ? ` (${railCount})` : ""}
+                    {activeLineCount > 0
+                      ? `${activeLineCount} mevcut hat · ${railStationCount} durak`
+                      : "Metro, Marmaray, Tramvay, Metrobüs"}
                   </p>
                 </div>
               </div>
 
               <input
                 type="checkbox"
-                checked={showRailStations}
+                checked={showRailNetwork}
                 onChange={onToggleRail}
                 className="mt-1 h-4 w-4 accent-teal-500"
               />
             </label>
 
-            {showRailStations && (
-              <div className="flex flex-wrap gap-2 px-1 text-[10px] text-slate-600 dark:text-slate-300">
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-sky-400" />
-                  Metro
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-amber-400" />
-                  Marmaray
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                  Tramvay
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-rose-400" />
-                  Diğer
-                </span>
+            {/* Yapımı Devam Eden Hatları Göster/Gizle */}
+            <label
+              className={`flex items-start justify-between gap-2.5 rounded-xl border p-2.5 transition-colors ${
+                showRailNetwork
+                  ? "cursor-pointer border-slate-200 bg-slate-50 hover:border-slate-300 dark:border-slate-800/90 dark:bg-slate-900/60 dark:hover:border-slate-700"
+                  : "cursor-not-allowed border-slate-200/60 bg-slate-50/50 opacity-50 dark:border-slate-800/40 dark:bg-slate-900/30"
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300">
+                  <Construction className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Yapımı Devam Eden Hatlar
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Şeffaf kesikli gösterim (
+                    {constructionLineCount > 0 ? constructionLineCount : 9} hat/uzatma)
+                  </p>
+                </div>
               </div>
-            )}
+
+              <input
+                type="checkbox"
+                disabled={!showRailNetwork}
+                checked={showConstructionLines}
+                onChange={onToggleConstruction}
+                className="mt-1 h-4 w-4 accent-rose-500"
+              />
+            </label>
 
             {/* İETT Hat Güzergahları */}
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800/90 dark:bg-slate-900/60">

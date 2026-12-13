@@ -53,14 +53,66 @@ export interface AuthUserProfile {
   username: string;
 }
 
-export interface RailStation {
+export interface RailLine {
+  id: string;
+  code: string;
+  name: string;
+  terminals: string;
+  type: "Metro" | "Tramvay" | "Marmaray" | "Füniküler" | "Teleferik" | "Metrobüs" | string;
+  status: "active" | "construction";
+  color: string;
+  stationIds: string[];
+  spurStationIds: string[] | null;
+}
+
+export interface RailNetworkStation {
   id: string;
   name: string;
-  line: string;
-  type: string;
-  status: string;
   lat: number;
   lng: number;
+  lineIds: string[];
+  activeLineIds: string[];
+  constructionLineIds: string[];
+  isTransfer: boolean;
+  isTerminal: boolean;
+  status: "active" | "construction";
+}
+
+export interface RailNetworkData {
+  lines: RailLine[];
+  stations: RailNetworkStation[];
+  transfers: Array<[string, string, number]>;
+}
+
+export interface TransitRouteStep {
+  id: string;
+  kind: "walk" | "transit" | "transfer";
+  title: string;
+  subtitle: string;
+  lineId?: string;
+  lineCode?: string;
+  lineType?: string;
+  lineColor?: string;
+  direction?: string;
+  fromStation?: string;
+  toStation?: string;
+  stopCount?: number;
+  durationMin: number;
+  distanceMeters: number;
+  fareTry?: number;
+  coordinates: [number, number][];
+}
+
+export interface TransitItinerary {
+  steps: TransitRouteStep[];
+  totalDurationMin: number;
+  totalDistanceKm: number;
+  transferCount: number;
+  boardingCount: number;
+  metrobusStopCount: number;
+  metrobusTierId: MetrobusTierId | null;
+  totalFareTry: number;
+  usedLineCodes: string[];
 }
 
 export interface IettRoute {
