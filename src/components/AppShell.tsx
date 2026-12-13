@@ -793,6 +793,10 @@ export function AppShell() {
     resetMapViewRef.current?.();
   }, []);
 
+  const handleRegisterResetView = useCallback((fn: () => void) => {
+    resetMapViewRef.current = fn;
+  }, []);
+
   const activeLineCount =
     railNetwork?.lines.filter((l) => l.status === "active").length ?? 0;
   const constructionLineCount =
@@ -858,9 +862,7 @@ export function AppShell() {
           onConstructionNotice={(name) =>
             notify("info", `${name}: Yapımı Devam Ediyor (Henüz Açılmadı).`)
           }
-          onResetViewRef={(fn) => {
-            resetMapViewRef.current = fn;
-          }}
+          onResetViewRef={handleRegisterResetView}
         />
 
         {/* Üst Harita Araç Çubuğu */}

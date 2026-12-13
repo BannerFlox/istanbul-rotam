@@ -193,3 +193,40 @@ body {
     opacity: 0;
   }
 }
+
+/* Yandex Haritalar Açık & Koyu Tema ve Balon Uyarlaması */
+.yandex-map-wrapper {
+  background: #e2e8f0;
+}
+
+.dark .yandex-map-wrapper {
+  background: #090d16;
+}
+
+.dark .yandex-map-wrapper [class*="ground-pane"] {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(0.85);
+}
+
+.yandex-map-wrapper [class*="copyrights-pane"] {
+  opacity: 0.85;
+}
+
+.dark .yandex-map-wrapper [class*="balloon__layout"] {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #334155 !important;
+  border-radius: 14px !important;
+}
+
+.dark .yandex-map-wrapper [class*="balloon__content"] {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+}
+
+.dark .yandex-map-wrapper [class*="balloon__tail"]::after {
+  background: #0f172a !important;
+}
+
+.dark .yandex-map-wrapper [class*="balloon__close-button"] {
+  filter: invert(1);
+}

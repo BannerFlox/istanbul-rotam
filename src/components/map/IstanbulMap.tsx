@@ -19,6 +19,7 @@ import {
   Bus,
   Heart,
   MapPin,
+  Minus,
   Plus,
   Repeat,
   Route as RouteIcon,
@@ -235,6 +236,32 @@ function MapController({
   return null;
 }
 
+function ZoomControlButtons() {
+  const map = useMap();
+  return (
+    <div className="pointer-events-auto absolute bottom-32 right-3 z-[1025] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur-md sm:bottom-16 sm:right-4 dark:border-slate-800 dark:bg-slate-950/90">
+      <button
+        type="button"
+        onClick={() => map.zoomIn()}
+        aria-label="Yakınlaştır"
+        title="Yakınlaştır"
+        className="border-b border-slate-200 p-2 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
+      >
+        <Plus className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => map.zoomOut()}
+        aria-label="Uzaklaştır"
+        title="Uzaklaştır"
+        className="p-2 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
+      >
+        <Minus className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
 export default function IstanbulMap({
   posts,
   selectedPostId,
@@ -335,6 +362,8 @@ export default function IstanbulMap({
           onMapClickForRoute={onMapClickForRoute}
           onResetViewRef={onResetViewRef}
         />
+
+        <ZoomControlButtons />
 
         {/* İETT Hat Güzergahları Katmanı */}
         {showIettRoutes &&
