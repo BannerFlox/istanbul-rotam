@@ -1,0 +1,645 @@
+import { CuratedTransitLine, CuratedTransitStop } from "@/types";
+
+export const ISTANBUL_TRANSFER_HUBS: Record<string, [number, number]> = {
+  "alibeyköy": [41.0785, 28.9438],
+  "alibeyköy metro": [41.0785, 28.9438],
+  "alibeyköy cep otogarı": [41.0846, 28.9462],
+  "yeşilpınar": [41.0837, 28.9261],
+  "çırçır": [41.0819, 28.9389],
+  "veysel karani": [41.0858, 28.9324],
+  "nurtepe": [41.0749, 28.9532],
+  "kağıthane": [41.0736, 28.9693],
+  "çağlayan": [41.0697, 28.9818],
+  "eyüpsultan": [41.0478, 28.9348],
+  "eyüp": [41.0478, 28.9348],
+  "beşiktaş": [41.0422, 29.0067],
+  "beşiktaş meydan": [41.0422, 29.0067],
+  "beşiktaş / tüpraş stadyumu": [41.0394, 28.9942],
+  "tüpraş stadyumu": [41.0394, 28.9942],
+  "dolmabahçe": [41.0391, 29.0005],
+  "kabataş": [41.0339, 28.9927],
+  "taksim": [41.0369, 28.9851],
+  "mecidiyeköy": [41.0667, 28.9951],
+  "şişli": [41.0616, 28.9873],
+  "şişli - mecidiyeköy": [41.0638, 28.9912],
+  "gayrettepe": [41.0662, 29.0112],
+  "zincirlikuyu": [41.0669, 29.0157],
+  "levent": [41.0764, 29.0119],
+  "4. levent": [41.0846, 29.0068],
+  "osmanbey": [41.0522, 28.9878],
+  "nişantaşı": [41.0507, 28.9935],
+  "eminönü": [41.0176, 28.9708],
+  "karaköy": [41.0226, 28.9766],
+  "sirkeci": [41.0149, 28.9764],
+  "yenikapı": [41.0056, 28.9514],
+  "aksaray": [41.0114, 28.9478],
+  "vezneciler": [41.0124, 28.9574],
+  "edirnekapı": [41.0303, 28.9388],
+  "topkapı": [41.0173, 28.9261],
+  "cevizlibağ": [41.0169, 28.9144],
+  "zeytinburnu": [40.9949, 28.8982],
+  "bakırköy": [40.9802, 28.8732],
+  "kazlıçeşme": [40.9912, 28.9199],
+  "otogar": [41.0398, 28.8942],
+  "kadıköy": [40.9906, 29.0235],
+  "kadıköy rıhtım": [40.9906, 29.0235],
+  "üsküdar": [41.0253, 29.0128],
+  "altunizade": [41.0218, 29.0428],
+  "acibadem": [41.0014, 29.0457],
+  "acıbadem": [41.0014, 29.0457],
+  "uzunçayır": [40.9979, 29.0568],
+  "söğütlüçeşme": [40.9913, 29.0383],
+  "bostancı": [40.9532, 29.0956],
+  "maltepe": [40.9254, 29.1319],
+  "kartal": [40.8976, 29.1886],
+  "pendik": [40.8781, 29.2335],
+  "beykoz": [41.1327, 29.0952],
+  "ümraniye": [41.0253, 29.0998],
+  "ataşehir": [40.9918, 29.1244],
+  "hacıosman": [41.1404, 29.0342],
+  "maslak": [41.1078, 29.0215],
+  "sarıyer": [41.1669, 29.0574],
+  "bebek": [41.0766, 29.0434],
+  "ortaköy": [41.0478, 29.0266],
+  "sabiha gökçen": [40.8986, 29.3092],
+  "adalar": [40.8712, 29.1286],
+  "büyükada": [40.8712, 29.1286],
+};
+
+function stop(name: string, lat: number, lng: number): CuratedTransitStop {
+  return { name, lat, lng };
+}
+
+export const CURATED_TRANSIT_LINES: CuratedTransitLine[] = [
+  // Eyüpsultan / Alibeyköy -> Beşiktaş / Mecidiyeköy / Şişli / Taksim / Eminönü
+  {
+    code: "50L",
+    name: "Alibeyköy - Beşiktaş",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy Cep Otogarı", 41.0846, 28.9462),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Silahtarağa", 41.0695, 28.9458),
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Kağıthane", 41.0736, 28.9693),
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Fulya", 41.0576, 28.9998),
+      stop("Yıldız", 41.0484, 29.0081),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Beşiktaş / Tüpraş Stadyumu", 41.0394, 28.9942),
+    ],
+  },
+  {
+    code: "50E",
+    name: "Alibeyköy - Eminönü",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy Cep Otogarı", 41.0846, 28.9462),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Silahtarağa", 41.0695, 28.9458),
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Feshane", 41.0454, 28.9378),
+      stop("Balat", 41.0322, 28.9488),
+      stop("Unkapanı", 41.0217, 28.9628),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "50M",
+    name: "Alibeyköy - Mecidiyeköy",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy Cep Otogarı", 41.0846, 28.9462),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Nurtepe", 41.0749, 28.9532),
+      stop("Kağıthane", 41.0736, 28.9693),
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+    ],
+  },
+  {
+    code: "50C",
+    name: "Alibeyköy - Şişli",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy Cep Otogarı", 41.0846, 28.9462),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Kağıthane", 41.0736, 28.9693),
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Şişli - Mecidiyeköy", 41.0638, 28.9912),
+      stop("Şişli", 41.0616, 28.9873),
+    ],
+  },
+  {
+    code: "50T",
+    name: "Alibeyköy - Taksim",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Silahtarağa", 41.0695, 28.9458),
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Kasımpaşa", 41.0352, 28.9684),
+      stop("Şişhane", 41.0281, 28.9736),
+      stop("Taksim", 41.0369, 28.9851),
+    ],
+  },
+  {
+    code: "50Z",
+    name: "Alibeyköy - Zincirlikuyu",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy Cep Otogarı", 41.0846, 28.9462),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Nurtepe", 41.0749, 28.9532),
+      stop("Kağıthane", 41.0736, 28.9693),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Gayrettepe", 41.0662, 29.0112),
+      stop("Zincirlikuyu", 41.0669, 29.0157),
+    ],
+  },
+  {
+    code: "50N",
+    name: "Alibeyköy - Taksim (Nurtepe)",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Nurtepe", 41.0749, 28.9532),
+      stop("Okmeydanı", 41.0579, 28.9721),
+      stop("Şişli", 41.0616, 28.9873),
+      stop("Osmanbey", 41.0522, 28.9878),
+      stop("Taksim", 41.0369, 28.9851),
+    ],
+  },
+  {
+    code: "50P",
+    name: "Çırçır Metro - Eminönü",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Çırçır", 41.0819, 28.9389),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Balat", 41.0322, 28.9488),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "50V",
+    name: "Alibeyköy - Vezneciler",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Edirnekapı", 41.0303, 28.9388),
+      stop("Fatih", 41.0189, 28.9498),
+      stop("Vezneciler", 41.0124, 28.9574),
+    ],
+  },
+  {
+    code: "50Y",
+    name: "Alibeyköy - Yenikapı",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Edirnekapı", 41.0303, 28.9388),
+      stop("Aksaray", 41.0114, 28.9478),
+      stop("Yenikapı", 41.0056, 28.9514),
+    ],
+  },
+  // 49 serisi (Yeşilpınar / Akşemsettin / Şişli / Zincirlikuyu)
+  {
+    code: "49Z",
+    name: "Yeşilpınar - Zincirlikuyu / Şişli",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Yeşilpınar", 41.0837, 28.9261),
+      stop("Veysel Karani", 41.0858, 28.9324),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Nurtepe", 41.0749, 28.9532),
+      stop("Kağıthane", 41.0736, 28.9693),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Zincirlikuyu", 41.0669, 29.0157),
+    ],
+  },
+  {
+    code: "49A",
+    name: "Yeşilpınar - Şişli",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Yeşilpınar", 41.0837, 28.9261),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Kağıthane", 41.0736, 28.9693),
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Şişli - Mecidiyeköy", 41.0638, 28.9912),
+    ],
+  },
+  {
+    code: "49G",
+    name: "Yunus Emre - Şişli",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Yeşilpınar", 41.0837, 28.9261),
+      stop("Alibeyköy", 41.0785, 28.9438),
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Şişli", 41.0616, 28.9873),
+    ],
+  },
+  // Beşiktaş / Taksim / Şişli / Mecidiyeköy / Kadıköy / Eminönü Ana Hatlar
+  {
+    code: "30M",
+    name: "Beşiktaş - Mecidiyeköy",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Yıldız", 41.0484, 29.0081),
+      stop("Fulya", 41.0576, 28.9998),
+      stop("Zincirlikuyu", 41.0669, 29.0157),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+    ],
+  },
+  {
+    code: "30D",
+    name: "Ortaköy - Yenikapı",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Ortaköy", 41.0478, 29.0266),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Dolmabahçe", 41.0391, 29.0005),
+      stop("Kabataş", 41.0339, 28.9927),
+      stop("Karaköy", 41.0226, 28.9766),
+      stop("Eminönü", 41.0176, 28.9708),
+      stop("Yenikapı", 41.0056, 28.9514),
+    ],
+  },
+  {
+    code: "DT1",
+    name: "Ortaköy - Taksim",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Ortaköy", 41.0478, 29.0266),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Beşiktaş / Tüpraş Stadyumu", 41.0394, 28.9942),
+      stop("Maçka", 41.0449, 28.9951),
+      stop("Taksim", 41.0369, 28.9851),
+    ],
+  },
+  {
+    code: "DT2",
+    name: "Ortaköy Dereboyu - Taksim",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Ortaköy", 41.0478, 29.0266),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Yıldız", 41.0484, 29.0081),
+      stop("Nişantaşı", 41.0507, 28.9935),
+      stop("Taksim", 41.0369, 28.9851),
+    ],
+  },
+  {
+    code: "46Ç",
+    name: "Kağıthane - Eminönü",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Kağıthane", 41.0736, 28.9693),
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Şişli", 41.0616, 28.9873),
+      stop("Osmanbey", 41.0522, 28.9878),
+      stop("Taksim", 41.0369, 28.9851),
+      stop("Unkapanı", 41.0217, 28.9628),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "46T",
+    name: "Çağlayan - Topkapı",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Şişli", 41.0616, 28.9873),
+      stop("Taksim", 41.0369, 28.9851),
+      stop("Şişhane", 41.0281, 28.9736),
+      stop("Aksaray", 41.0114, 28.9478),
+      stop("Topkapı", 41.0173, 28.9261),
+    ],
+  },
+  {
+    code: "54E",
+    name: "Örnektepe - Eminönü",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Çağlayan", 41.0697, 28.9818),
+      stop("Okmeydanı", 41.0579, 28.9721),
+      stop("Şişli", 41.0616, 28.9873),
+      stop("Taksim", 41.0369, 28.9851),
+      stop("Karaköy", 41.0226, 28.9766),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "55T",
+    name: "Gaziosmanpaşa - Taksim",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Okmeydanı", 41.0579, 28.9721),
+      stop("Şişli", 41.0616, 28.9873),
+      stop("Osmanbey", 41.0522, 28.9878),
+      stop("Taksim", 41.0369, 28.9851),
+    ],
+  },
+  {
+    code: "59A",
+    name: "İstinye Dereiçi - Şişli",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Levent", 41.0764, 29.0119),
+      stop("Zincirlikuyu", 41.0669, 29.0157),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Şişli", 41.0616, 28.9873),
+    ],
+  },
+  {
+    code: "25E",
+    name: "Sarıyer - Kabataş",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Sarıyer", 41.1669, 29.0574),
+      stop("Bebek", 41.0766, 29.0434),
+      stop("Ortaköy", 41.0478, 29.0266),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Dolmabahçe", 41.0391, 29.0005),
+      stop("Kabataş", 41.0339, 28.9927),
+    ],
+  },
+  {
+    code: "22",
+    name: "İstinye Dereiçi - Kabataş",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Bebek", 41.0766, 29.0434),
+      stop("Ortaköy", 41.0478, 29.0266),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Kabataş", 41.0339, 28.9927),
+    ],
+  },
+  {
+    code: "66",
+    name: "Gülbağ - Eminönü",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Şişli", 41.0616, 28.9873),
+      stop("Taksim", 41.0369, 28.9851),
+      stop("Karaköy", 41.0226, 28.9766),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "74A",
+    name: "Gayrettepe - Eminönü",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Gayrettepe", 41.0662, 29.0112),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Şişli", 41.0616, 28.9873),
+      stop("Taksim", 41.0369, 28.9851),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "99A",
+    name: "Gaziosmanpaşa - Eminönü",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Eyüpsultan", 41.0478, 28.9348),
+      stop("Feshane", 41.0454, 28.9378),
+      stop("Balat", 41.0322, 28.9488),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  // Anadolu Yakası ve Boğaz Geçiş Hatları
+  {
+    code: "15F",
+    name: "Beykoz - Kadıköy",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Beykoz", 41.1327, 29.0952),
+      stop("Üsküdar", 41.0253, 29.0128),
+      stop("Altunizade", 41.0218, 29.0428),
+      stop("Acıbadem", 41.0014, 29.0457),
+      stop("Kadıköy", 40.9906, 29.0235),
+    ],
+  },
+  {
+    code: "11ÜS",
+    name: "Sultanbeyli - Üsküdar",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Ataşehir", 40.9918, 29.1244),
+      stop("Ümraniye", 41.0253, 29.0998),
+      stop("Altunizade", 41.0218, 29.0428),
+      stop("Üsküdar", 41.0253, 29.0128),
+    ],
+  },
+  {
+    code: "16D",
+    name: "Altkaynarca - Kadıköy",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Pendik", 40.8781, 29.2335),
+      stop("Kartal", 40.8976, 29.1886),
+      stop("Maltepe", 40.9254, 29.1319),
+      stop("Bostancı", 40.9532, 29.0956),
+      stop("Kadıköy", 40.9906, 29.0235),
+    ],
+  },
+  {
+    code: "19F",
+    name: "Yeditepe Ünv. - Kadıköy",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Ataşehir", 40.9918, 29.1244),
+      stop("Uzunçayır", 40.9979, 29.0568),
+      stop("Söğütlüçeşme", 40.9913, 29.0383),
+      stop("Kadıköy", 40.9906, 29.0235),
+    ],
+  },
+  {
+    code: "129T",
+    name: "Bostancı - Taksim",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Bostancı", 40.9532, 29.0956),
+      stop("Altunizade", 41.0218, 29.0428),
+      stop("Zincirlikuyu", 41.0669, 29.0157),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Taksim", 41.0369, 28.9851),
+    ],
+  },
+  {
+    code: "500T",
+    name: "Tuzla - 4. Levent Metro",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Pendik", 40.8781, 29.2335),
+      stop("Kartal", 40.8976, 29.1886),
+      stop("Maltepe", 40.9254, 29.1319),
+      stop("Bostancı", 40.9532, 29.0956),
+      stop("Uzunçayır", 40.9979, 29.0568),
+      stop("Altunizade", 41.0218, 29.0428),
+      stop("Zincirlikuyu", 41.0669, 29.0157),
+      stop("4. Levent", 41.0846, 29.0068),
+    ],
+  },
+  {
+    code: "500L",
+    name: "Cevizlibağ - 4. Levent Metro",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Cevizlibağ", 41.0169, 28.9144),
+      stop("Topkapı", 41.0173, 28.9261),
+      stop("Edirnekapı", 41.0303, 28.9388),
+      stop("Mecidiyeköy", 41.0667, 28.9951),
+      stop("Zincirlikuyu", 41.0669, 29.0157),
+      stop("4. Levent", 41.0846, 29.0068),
+    ],
+  },
+  {
+    code: "E-10",
+    name: "Sabiha Gökçen Hvl. - Kadıköy",
+    vehicle: "bus",
+    color: "#f59e0b",
+    stops: [
+      stop("Sabiha Gökçen", 40.8986, 29.3092),
+      stop("Pendik", 40.8781, 29.2335),
+      stop("Kartal", 40.8976, 29.1886),
+      stop("Bostancı", 40.9532, 29.0956),
+      stop("Uzunçayır", 40.9979, 29.0568),
+      stop("Kadıköy", 40.9906, 29.0235),
+    ],
+  },
+  // Vapur (Şehir Hatları)
+  {
+    code: "VAPUR-KB",
+    name: "Kadıköy - Beşiktaş",
+    vehicle: "ferry",
+    color: "#06b6d4",
+    stops: [
+      stop("Kadıköy Rıhtım", 40.9906, 29.0235),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+    ],
+  },
+  {
+    code: "VAPUR-KE",
+    name: "Kadıköy - Eminönü / Karaköy",
+    vehicle: "ferry",
+    color: "#06b6d4",
+    stops: [
+      stop("Kadıköy Rıhtım", 40.9906, 29.0235),
+      stop("Karaköy", 41.0226, 28.9766),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "VAPUR-UB",
+    name: "Üsküdar - Beşiktaş / Kabataş",
+    vehicle: "ferry",
+    color: "#06b6d4",
+    stops: [
+      stop("Üsküdar", 41.0253, 29.0128),
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Kabataş", 41.0339, 28.9927),
+    ],
+  },
+  {
+    code: "VAPUR-UE",
+    name: "Üsküdar - Eminönü / Karaköy",
+    vehicle: "ferry",
+    color: "#06b6d4",
+    stops: [
+      stop("Üsküdar", 41.0253, 29.0128),
+      stop("Karaköy", 41.0226, 28.9766),
+      stop("Eminönü", 41.0176, 28.9708),
+    ],
+  },
+  {
+    code: "VAPUR-AD",
+    name: "Beşiktaş - Kadıköy - Adalar",
+    vehicle: "ferry",
+    color: "#06b6d4",
+    stops: [
+      stop("Beşiktaş Meydan", 41.0422, 29.0067),
+      stop("Kadıköy Rıhtım", 40.9906, 29.0235),
+      stop("Büyükada", 40.8712, 29.1286),
+    ],
+  },
+];
+
+export function resolveStopCoordinate(
+  name: string,
+  railStations?: Array<{ name: string; lat: number; lng: number }>
+): [number, number] | null {
+  const normalized = name.trim().toLocaleLowerCase("tr-TR");
+  if (!normalized) return null;
+
+  if (ISTANBUL_TRANSFER_HUBS[normalized]) {
+    return ISTANBUL_TRANSFER_HUBS[normalized];
+  }
+
+  for (const [key, coords] of Object.entries(ISTANBUL_TRANSFER_HUBS)) {
+    if (normalized.includes(key) || key.includes(normalized)) {
+      return coords;
+    }
+  }
+
+  if (railStations && railStations.length > 0) {
+    const exact = railStations.find(
+      (s) => s.name.toLocaleLowerCase("tr-TR") === normalized
+    );
+    if (exact) return [exact.lat, exact.lng];
+
+    const partial = railStations.find((s) => {
+      const sn = s.name.toLocaleLowerCase("tr-TR");
+      return sn.includes(normalized) || normalized.includes(sn);
+    });
+    if (partial) return [partial.lat, partial.lng];
+  }
+
+  return null;
+}

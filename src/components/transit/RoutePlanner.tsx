@@ -27,14 +27,21 @@ import {
 import faresData from "@/data/fares.json";
 import {
   CardType,
+  CustomRouteStep,
+  EventRouteData,
+  IettRoute,
   MetrobusTierId,
+  PlannerMode,
   PostVisibility,
+  RailNetworkData,
   RouteWaypoint,
+  SavedRouteAlternative,
   SharedRouteData,
   TransitFaresConfig,
   TransitItinerary,
   TransitVehicle,
 } from "@/types";
+import { CustomRouteBuilder } from "./CustomRouteBuilder";
 import { formatTry } from "./TransitFarePanel";
 
 const fares = faresData as TransitFaresConfig;
@@ -243,7 +250,7 @@ function VehicleIcon({ vehicle }: { vehicle: TransitVehicle }) {
 
 interface RoutePlannerProps {
   isOpen: boolean;
-  plannerMode: "transit" | "manual";
+  plannerMode: PlannerMode;
   waypoints: RouteWaypoint[];
   transitItinerary: TransitItinerary | null;
   routeData: CalculatedRouteData | null;
@@ -251,7 +258,12 @@ interface RoutePlannerProps {
   cardType: CardType;
   metrobusTierId: MetrobusTierId;
   vehicles: TransitVehicle[];
-  onModeChange: (mode: "transit" | "manual") => void;
+  railNetwork: RailNetworkData | null;
+  iettRoutes: IettRoute[];
+  isLoadingIett: boolean;
+  customSteps: CustomRouteStep[];
+  savedAlternatives: SavedRouteAlternative[];
+  onModeChange: (mode: PlannerMode) => void;
   onClose: () => void;
   onCardTypeChange: (type: CardType) => void;
   onMetrobusTierChange: (tierId: MetrobusTierId) => void;
@@ -262,6 +274,10 @@ interface RoutePlannerProps {
   onSwapWaypoints: () => void;
   onSetOriginPreset: (hub: { label: string; lat: number; lng: number }) => void;
   onUseCurrentLocation: () => void;
+  onCustomStepsChange: (steps: CustomRouteStep[]) => void;
+  onSavedAlternativesChange: (alts: SavedRouteAlternative[]) => void;
+  onEnsureIettLoaded: () => void;
+  onUseAsEventRoute: (title: string, routeData: EventRouteData) => void;
   onShareRoute: (payload: {
     title: string;
     description: string;
@@ -280,6 +296,11 @@ export function RoutePlanner({
   cardType,
   metrobusTierId,
   vehicles,
+  railNetwork,
+  iettRoutes,
+  isLoadingIett,
+  customSteps,
+  savedAlternatives,
   onModeChange,
   onClose,
   onCardTypeChange,
@@ -291,6 +312,10 @@ export function RoutePlanner({
   onSwapWaypoints,
   onSetOriginPreset,
   onUseCurrentLocation,
+  onCustomStepsChange,
+  onSavedAlternativesChange,
+  onEnsureIettLoaded,
+  onUseAsEventRoute,
   onShareRoute,
 }: RoutePlannerProps) {
   const [isLocating, setIsLocating] = useState(false);
@@ -345,8 +370,8 @@ export function RoutePlanner({
         </button>
       </div>
 
-      {/* Mod Sekmeleri: Adım Adım Toplu Taşıma / Manuel Karayolu */}
-      <div className="grid shrink-0 grid-cols-2 gap-1 border-b border-slate-200 bg-slate-100 p-1.5 dark:border-slate-800 dark:bg-slate-900/70">
+      {/* Mod Sekmeleri: Otomatik Rota / Kendim Oluştur / Manuel */}
+      <div className="grid shrink-0 grid-cols-3 gap-1 border-b border-slate-200 bg-slate-100 p-1.5 dark:border-slate-800 dark:bg-slate-900/70">
         <button
           type="button"
           onClick={() => onModeChange("transit")}
@@ -356,7 +381,21 @@ export function RoutePlanner({
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
           }`}
         >
-          Adım Adım Toplu Taşıma
+          Otomatik Rota
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onModeChange("custom");
+            onEnsureIettLoaded();
+          }}
+          className={`rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${
+            plannerMode === "custom"
+              ? "bg-emerald-600 text-white shadow-sm dark:bg-emerald-500 dark:text-slate-950"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          Kendim Oluştur
         </button>
         <button
           type="button"
@@ -367,13 +406,14 @@ export function RoutePlanner({
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
           }`}
         >
-          Manuel Araç / Karayolu
+          Karayolu
         </button>
       </div>
 
       {/* Gövde */}
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {/* Seçilen Noktalar + Hızlı Başlangıç Araçları */}
+        {/* Seçilen Noktalar + Hızlı Başlangıç Araçları (Otomatik ve Karayolu modlarında) */}
+        {plannerMode !== "custom" && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -485,6 +525,7 @@ export function RoutePlanner({
             </ul>
           )}
         </div>
+        )}
 
         {/* Kart Tipi Seçimi */}
         <div className="space-y-1.5">
@@ -757,6 +798,23 @@ export function RoutePlanner({
               </div>
             )}
           </>
+        )}
+
+        {/* MOD 1.5: KENDİM OLUŞTUR (ADIM ADIM ÖZEL ROTA & ALTERNATİFLER) */}
+        {plannerMode === "custom" && (
+          <CustomRouteBuilder
+            railNetwork={railNetwork}
+            iettRoutes={iettRoutes}
+            isLoadingIett={isLoadingIett}
+            cardType={cardType}
+            steps={customSteps}
+            alternatives={savedAlternatives}
+            onStepsChange={onCustomStepsChange}
+            onAlternativesChange={onSavedAlternativesChange}
+            onShareRoute={onShareRoute}
+            onUseAsEventRoute={onUseAsEventRoute}
+            onEnsureIettLoaded={onEnsureIettLoaded}
+          />
         )}
 
         {/* MOD 2: MANUEL ARAÇ ZİNCİRİ & OSRM KARAYOLU */}

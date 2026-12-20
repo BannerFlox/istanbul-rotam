@@ -27,10 +27,12 @@ import {
   User,
 } from "lucide-react";
 import {
+  CustomRouteStep,
   EventLiveLocation,
   GroupEvent,
   IettRoute,
   PlacePost,
+  PlannerMode,
   RailLine,
   RailNetworkData,
   RailNetworkStation,
@@ -55,9 +57,10 @@ interface IstanbulMapProps {
   iettRoutes: IettRoute[];
   showIettRoutes: boolean;
   routeMode: boolean;
-  plannerMode: "transit" | "manual";
+  plannerMode: PlannerMode;
   waypoints: RouteWaypoint[];
   transitItinerary: TransitItinerary | null;
+  customRouteSteps: CustomRouteStep[];
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
@@ -147,7 +150,7 @@ interface MapControllerProps {
   focusLineTick: number;
   stationMap: Map<string, RailNetworkStation>;
   transitItinerary: TransitItinerary | null;
-  plannerMode: "transit" | "manual";
+  plannerMode: PlannerMode;
   routeMode: boolean;
   eventDrawMode: "none" | "create" | "edit";
   activeEvent: GroupEvent | null;
@@ -321,6 +324,7 @@ export default function IstanbulMap({
   plannerMode,
   waypoints,
   transitItinerary,
+  customRouteSteps,
   routeData,
   searchedPlace,
   searchTick,
@@ -813,6 +817,59 @@ export default function IstanbulMap({
                   </span>
                 </Tooltip>
               </Polyline>
+            );
+          })}
+
+        {/* KENDİM OLUŞTUR (ÖZEL ROTA) ADIM ÇİZİMLERİ */}
+        {plannerMode === "custom" &&
+          customRouteSteps.length > 0 &&
+          customRouteSteps.map((step, idx) => {
+            if (step.coordinates.length < 2) return null;
+            const isWalk = step.vehicle === "walk";
+            const startPt = step.coordinates[0];
+            const endPt = step.coordinates[step.coordinates.length - 1];
+            return (
+              <Fragment key={`custom-step-${step.id}`}>
+                <Polyline
+                  positions={step.coordinates}
+                  pathOptions={{
+                    color: step.lineColor || "#f59e0b",
+                    weight: isWalk ? 4 : 6,
+                    opacity: isWalk ? 0.85 : 0.95,
+                    dashArray: isWalk ? "7 7" : undefined,
+                  }}
+                >
+                  <Tooltip sticky>
+                    <span className="text-xs font-semibold">
+                      {idx + 1}. {step.lineCode}: {step.fromStop} → {step.toStop} ({step.estimatedDurationMin} dk)
+                    </span>
+                  </Tooltip>
+                </Polyline>
+                <CircleMarker
+                  center={startPt}
+                  radius={5}
+                  pathOptions={{
+                    color: "#020617",
+                    weight: 2,
+                    fillColor: step.lineColor || "#10b981",
+                    fillOpacity: 1,
+                  }}
+                >
+                  <Tooltip>{step.fromStop}</Tooltip>
+                </CircleMarker>
+                <CircleMarker
+                  center={endPt}
+                  radius={5}
+                  pathOptions={{
+                    color: "#020617",
+                    weight: 2,
+                    fillColor: step.lineColor || "#f59e0b",
+                    fillOpacity: 1,
+                  }}
+                >
+                  <Tooltip>{step.toStop}</Tooltip>
+                </CircleMarker>
+              </Fragment>
             );
           })}
 

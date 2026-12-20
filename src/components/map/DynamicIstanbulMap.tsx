@@ -5,10 +5,12 @@ import { useCallback, useState } from "react";
 import { AlertTriangle, Compass, X } from "lucide-react";
 import { getYandexMapsApiKey } from "@/lib/yandexMaps";
 import {
+  CustomRouteStep,
   EventLiveLocation,
   GroupEvent,
   IettRoute,
   PlacePost,
+  PlannerMode,
   RailLine,
   RailNetworkData,
   RouteWaypoint,
@@ -57,9 +59,10 @@ interface DynamicIstanbulMapProps {
   iettRoutes: IettRoute[];
   showIettRoutes: boolean;
   routeMode: boolean;
-  plannerMode: "transit" | "manual";
+  plannerMode: PlannerMode;
   waypoints: RouteWaypoint[];
   transitItinerary: TransitItinerary | null;
+  customRouteSteps: CustomRouteStep[];
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;

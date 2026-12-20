@@ -11,10 +11,12 @@ import {
   YMapsNamespace,
 } from "@/lib/yandexMaps";
 import {
+  CustomRouteStep,
   EventLiveLocation,
   GroupEvent,
   IettRoute,
   PlacePost,
+  PlannerMode,
   RailLine,
   RailNetworkData,
   RailNetworkStation,
@@ -39,9 +41,10 @@ interface YandexIstanbulMapProps {
   iettRoutes: IettRoute[];
   showIettRoutes: boolean;
   routeMode: boolean;
-  plannerMode: "transit" | "manual";
+  plannerMode: PlannerMode;
   waypoints: RouteWaypoint[];
   transitItinerary: TransitItinerary | null;
+  customRouteSteps: CustomRouteStep[];
   routeData: CalculatedRouteData | null;
   searchedPlace: NominatimPlace | null;
   searchTick: number;
@@ -84,6 +87,7 @@ export default function YandexIstanbulMap({
   plannerMode,
   waypoints,
   transitItinerary,
+  customRouteSteps,
   routeData,
   searchedPlace,
   searchTick,
@@ -679,6 +683,53 @@ export default function YandexIstanbulMap({
       routeCol.add(poly);
     }
 
+    // Kendim Oluştur (Özel Rota) adım çizimleri
+    if (plannerMode === "custom" && customRouteSteps.length > 0) {
+      customRouteSteps.forEach((step, idx) => {
+        if (step.coordinates.length < 2) return;
+        const isWalk = step.vehicle === "walk";
+        const poly = new ymaps.Polyline(
+          step.coordinates,
+          {
+            hintContent: escapeHtml(
+              `${idx + 1}. ${step.lineCode}: ${step.fromStop} → ${step.toStop} (${step.estimatedDurationMin} dk)`
+            ),
+          },
+          {
+            strokeColor: step.lineColor || "#f59e0b",
+            strokeWidth: isWalk ? 4 : 6,
+            strokeOpacity: isWalk ? 0.85 : 0.95,
+            ...(isWalk ? { strokeStyle: "dash" } : {}),
+          }
+        );
+        routeCol.add(poly);
+        const startPt = step.coordinates[0];
+        const endPt = step.coordinates[step.coordinates.length - 1];
+        routeCol.add(
+          new ymaps.Placemark(
+            startPt,
+            { hintContent: escapeHtml(step.fromStop) },
+            {
+              preset: "islands#circleDotIcon",
+              iconColor: step.lineColor || "#10b981",
+              zIndex: 1180,
+            }
+          )
+        );
+        routeCol.add(
+          new ymaps.Placemark(
+            endPt,
+            { hintContent: escapeHtml(step.toStop) },
+            {
+              preset: "islands#circleDotIcon",
+              iconColor: step.lineColor || "#f59e0b",
+              zIndex: 1180,
+            }
+          )
+        );
+      });
+    }
+
     // Waypoint A / B / Ara Durak pinleri
     waypoints.forEach((wp, idx) => {
       const label =
@@ -711,7 +762,7 @@ export default function YandexIstanbulMap({
       );
       routeCol.add(pm);
     });
-  }, [isMapReady, plannerMode, transitItinerary, routeData, waypoints]);
+  }, [isMapReady, plannerMode, transitItinerary, customRouteSteps, routeData, waypoints]);
 
   // 4b. Grup Etkinliği Rotası & Canlı Katılımcı Konumları
   useEffect(() => {

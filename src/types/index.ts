@@ -239,6 +239,61 @@ export type TransitVehicle =
   | "ferry"
   | "walk";
 
+export type PlannerMode = "transit" | "custom" | "manual";
+
+export interface CustomRouteStep {
+  id: string;
+  vehicle: TransitVehicle;
+  lineCode: string;
+  lineName: string;
+  lineColor: string;
+  fromStop: string;
+  toStop: string;
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
+  isCustomLine?: boolean;
+  metrobusTierId?: MetrobusTierId;
+  stopCount?: number;
+  estimatedDurationMin: number;
+  estimatedDistanceKm: number;
+  coordinates: [number, number][];
+  fareTry?: number;
+}
+
+export interface CustomRouteSummary {
+  stepsWithFares: CustomRouteStep[];
+  totalDurationMin: number;
+  totalDistanceKm: number;
+  totalWalkMin: number;
+  transferCount: number;
+  boardingCount: number;
+  totalFareTry: number;
+  usedLineCodes: string[];
+}
+
+export interface SavedRouteAlternative {
+  id: string;
+  name: string;
+  steps: CustomRouteStep[];
+  createdAt: string;
+}
+
+export interface CuratedTransitStop {
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+export interface CuratedTransitLine {
+  code: string;
+  name: string;
+  vehicle: "bus" | "ferry";
+  color: string;
+  stops: CuratedTransitStop[];
+}
+
 export interface RouteWaypoint {
   id: string;
   label: string;

@@ -46,6 +46,7 @@ import {
   AuthUserProfile,
   CardType,
   Community,
+  CustomRouteStep,
   EventLiveLocation,
   EventRouteData,
   GroupEvent,
@@ -54,10 +55,12 @@ import {
   MetrobusTierId,
   NewPostPayload,
   PlacePost,
+  PlannerMode,
   PostVisibility,
   RailLine,
   RailNetworkData,
   RouteWaypoint,
+  SavedRouteAlternative,
   SharedRouteData,
   ToastMessage,
   TransitVehicle,
@@ -167,8 +170,12 @@ export function AppShell() {
 
   // Rota Oluşturma Modu & Adım Adım Toplu Taşıma Rehberi
   const [routeMode, setRouteMode] = useState(false);
-  const [plannerMode, setPlannerMode] = useState<"transit" | "manual">("transit");
+  const [plannerMode, setPlannerMode] = useState<PlannerMode>("transit");
   const [waypoints, setWaypoints] = useState<RouteWaypoint[]>([]);
+  const [customSteps, setCustomSteps] = useState<CustomRouteStep[]>([]);
+  const [savedAlternatives, setSavedAlternatives] = useState<
+    SavedRouteAlternative[]
+  >([]);
   const [routeResult, setRouteResult] = useState<{
     key: string;
     data: CalculatedRouteData;
@@ -994,6 +1001,48 @@ export function AppShell() {
     setShowIettRoutes((prev) => !prev);
   }, [showIettRoutes, iettRoutes.length, notify]);
 
+  const handleEnsureIettLoaded = useCallback(async () => {
+    if (iettRoutes.length > 0 || isLoadingIett) return;
+    setIsLoadingIett(true);
+    try {
+      const res = await fetch("/data/iett-routes.json");
+      if (!res.ok) return;
+      const data = (await res.json()) as IettRoute[];
+      setIettRoutes(data);
+    } catch {
+      // Kürasyonlu hat listesi aktif kalır
+    } finally {
+      setIsLoadingIett(false);
+    }
+  }, [iettRoutes.length, isLoadingIett]);
+
+  const handleUseCustomRouteAsEvent = useCallback(
+    (title: string, eventRoute: EventRouteData) => {
+      if (!currentUser) {
+        notify("info", "Etkinlik rotası oluşturmak için giriş yapmalısınız.");
+        setIsAuthModalOpen(true);
+        return;
+      }
+      setRouteMode(false);
+      setFeedTab("communities");
+      if (communities.length === 0) {
+        void loadCommunitiesList(currentUser.id);
+      }
+      setDraftEventWaypoints(
+        eventRoute.waypoints.length >= 2
+          ? eventRoute.waypoints
+          : eventRoute.waypoints
+      );
+      setEventDrawMode("create");
+      setMobileMode("peek");
+      notify(
+        "success",
+        `"${title}" etkinlik taslağına aktarıldı. Bir topluluk seçip etkinliği kaydedebilirsiniz!`
+      );
+    },
+    [currentUser, communities.length, loadCommunitiesList, notify]
+  );
+
   const handleSelectFromFeed = useCallback((postId: string) => {
     setSelectedPostId(postId);
     setLastSelectionSource("feed");
@@ -1645,6 +1694,7 @@ export function AppShell() {
           plannerMode={plannerMode}
           waypoints={waypoints}
           transitItinerary={transitItinerary}
+          customRouteSteps={customSteps}
           routeData={routeData}
           activeEvent={activeEvent}
           eventDrawMode={eventDrawMode}
@@ -1871,6 +1921,11 @@ export function AppShell() {
               cardType={cardType}
               metrobusTierId={metrobusTierId}
               vehicles={vehicles}
+              railNetwork={railNetwork}
+              iettRoutes={iettRoutes}
+              isLoadingIett={isLoadingIett}
+              customSteps={customSteps}
+              savedAlternatives={savedAlternatives}
               onModeChange={setPlannerMode}
               onClose={() => setRouteMode(false)}
               onCardTypeChange={setCardType}
@@ -1891,6 +1946,12 @@ export function AppShell() {
               }
               onSetOriginPreset={handleSetOriginPreset}
               onUseCurrentLocation={handleUseCurrentLocation}
+              onCustomStepsChange={setCustomSteps}
+              onSavedAlternativesChange={setSavedAlternatives}
+              onEnsureIettLoaded={() => {
+                void handleEnsureIettLoaded();
+              }}
+              onUseAsEventRoute={handleUseCustomRouteAsEvent}
               onShareRoute={handleShareRoute}
             />
           </div>
