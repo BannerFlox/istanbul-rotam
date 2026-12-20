@@ -183,24 +183,24 @@ export function FeedSidebar({
   const nearbyPosts = posts.filter((p) => nearbyDistanceMap.has(p.id));
 
   return (
-    <aside className="flex h-full flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <aside className="flex h-full flex-col bg-[#F5F7FA] text-slate-900 dark:bg-[#0B1220] dark:text-slate-100">
       {/* Üst Başlık ve Üyelik Alanı */}
-      <div className="shrink-0 border-b border-slate-200 bg-white/95 px-4 pb-3 pt-4 sm:px-5 dark:border-slate-800/90 dark:bg-slate-950/95">
+      <div className="shrink-0 border-b border-slate-200/80 bg-white/95 px-4 pb-3 pt-4 backdrop-blur-md sm:px-5 dark:border-slate-800/80 dark:bg-[#0B1220]/90">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-teal-500/30 bg-teal-500/15 text-teal-600 dark:text-teal-300">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F2942] text-white shadow-sm dark:bg-[#163B5C] dark:text-amber-300">
               <Compass className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                <h1 className="text-base font-bold tracking-tight text-[#0F2942] dark:text-white">
                   İstanbul Rotam
                 </h1>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     isLiveFeed
                       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "bg-[#D97706]/15 text-[#B45309] dark:text-amber-300"
                   }`}
                 >
                   {isLiveFeed ? "Canlı" : "Örnek"}
@@ -218,7 +218,7 @@ export function FeedSidebar({
                 type="button"
                 onClick={() => onFeedTabChange("diary")}
                 title="Günlüğüm & Paylaşımlarım"
-                className="inline-flex items-center gap-1 rounded-xl border border-teal-500/30 bg-teal-500/10 px-2.5 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-500/20 dark:text-teal-200"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#0F2942]/15 bg-[#0F2942]/8 px-2.5 py-1.5 text-xs font-semibold text-[#0F2942] transition-colors hover:bg-[#0F2942]/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100"
               >
                 <UserCheck className="h-3.5 w-3.5" />
                 <span className="max-w-[84px] truncate">
@@ -230,7 +230,7 @@ export function FeedSidebar({
                 onClick={onSignOut}
                 title="Çıkış Yap"
                 aria-label="Çıkış Yap"
-                className="rounded-xl border border-slate-200 bg-slate-100 p-1.5 text-slate-600 transition-colors hover:border-rose-500/40 hover:text-rose-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-rose-300"
+                className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 shadow-sm transition-colors hover:border-[#E11D48]/40 hover:text-[#E11D48] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-rose-400"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -239,23 +239,23 @@ export function FeedSidebar({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-teal-500/60 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:text-teal-200"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F2942] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#173a5c] dark:bg-white dark:text-[#0F2942] dark:hover:bg-slate-100"
             >
-              <LogIn className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+              <LogIn className="h-3.5 w-3.5" />
               <span>Giriş Yap / Kayıt Ol</span>
             </button>
           )}
         </div>
 
-        {/* 3'lü Ana Sekme: Keşif Akışı | Topluluklar | Günlüğüm */}
-        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+        {/* 3'lü Ana Sekme: Akış | Topluluklar | Günlüğüm */}
+        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-[#EEF2F6] p-1 ring-1 ring-slate-900/5 dark:bg-slate-900/80 dark:ring-white/10">
           <button
             type="button"
             onClick={() => onFeedTabChange("community")}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-all ${
               feedTab === "community"
-                ? "bg-teal-600 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950"
-                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                ? "bg-[#0F2942] text-white shadow-sm dark:bg-white dark:text-[#0F2942]"
+                : "text-slate-600 hover:text-[#0F2942] dark:text-slate-400 dark:hover:text-white"
             }`}
           >
             <Globe className="h-3.5 w-3.5" />
@@ -264,10 +264,10 @@ export function FeedSidebar({
           <button
             type="button"
             onClick={() => onFeedTabChange("communities")}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-all ${
               feedTab === "communities"
-                ? "bg-sky-600 text-white shadow-sm dark:bg-sky-500 dark:text-slate-950"
-                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                ? "bg-[#E11D48] text-white shadow-sm"
+                : "text-slate-600 hover:text-[#0F2942] dark:text-slate-400 dark:hover:text-white"
             }`}
           >
             <Users className="h-3.5 w-3.5" />
@@ -276,10 +276,10 @@ export function FeedSidebar({
           <button
             type="button"
             onClick={() => onFeedTabChange("diary")}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-all ${
               feedTab === "diary"
-                ? "bg-amber-500 text-slate-950 shadow-sm"
-                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                ? "bg-[#D97706] text-white shadow-sm"
+                : "text-slate-600 hover:text-[#0F2942] dark:text-slate-400 dark:hover:text-white"
             }`}
           >
             <BookHeart className="h-3.5 w-3.5" />
@@ -297,7 +297,7 @@ export function FeedSidebar({
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Mekan, ilçe, rota veya deneyim ara..."
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-500/70"
+                className="w-full rounded-xl bg-[#F5F7FA] py-2 pl-9 pr-3 text-sm text-slate-900 ring-1 ring-slate-900/10 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F2942]/40 dark:bg-slate-900/80 dark:text-slate-100 dark:ring-white/10 dark:placeholder:text-slate-500 dark:focus:ring-amber-400/50"
               />
             </div>
 
@@ -317,10 +317,10 @@ export function FeedSidebar({
                     key={f.id}
                     type="button"
                     onClick={() => onDiaryFilterChange(f.id)}
-                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                       diaryFilter === f.id
-                        ? "border-amber-500 bg-amber-500 text-slate-950"
-                        : "border-slate-200 bg-slate-100 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:text-slate-200"
+                        ? "bg-[#D97706] text-white shadow-sm"
+                        : "bg-white text-slate-600 ring-1 ring-slate-900/8 hover:text-[#0F2942] dark:bg-slate-900/70 dark:text-slate-300 dark:ring-white/10 dark:hover:text-white"
                     }`}
                   >
                     {f.label}
@@ -337,10 +337,10 @@ export function FeedSidebar({
                         key={district}
                         type="button"
                         onClick={() => onDistrictChange(district)}
-                        className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                           isActive
-                            ? "border-teal-500 bg-teal-600 text-white dark:border-teal-400/70 dark:bg-teal-500/20 dark:text-teal-200"
-                            : "border-slate-200 bg-slate-100 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-200"
+                            ? "bg-[#0F2942] text-white shadow-sm dark:bg-[#D97706] dark:text-white"
+                            : "bg-white text-slate-600 ring-1 ring-slate-900/8 hover:text-[#0F2942] dark:bg-slate-900/70 dark:text-slate-300 dark:ring-white/10 dark:hover:text-white"
                         }`}
                       >
                         {district}
@@ -348,8 +348,8 @@ export function FeedSidebar({
                     );
                   })}
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                  <MapPin className="h-3 w-3 text-teal-600 dark:text-teal-400" />
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F2942] ring-1 ring-slate-900/8 dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10">
+                  <MapPin className="h-3 w-3 text-[#D97706]" />
                   {posts.length}
                 </span>
               </div>

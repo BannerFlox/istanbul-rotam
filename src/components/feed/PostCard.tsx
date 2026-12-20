@@ -71,10 +71,13 @@ export function PostCard({
     return () => window.removeEventListener("keydown", handleKey);
   }, [lightboxUrl]);
 
-  const imgSrc =
-    !post.imageUrl || failedUrl === post.imageUrl
-      ? "/images/places/default.svg"
-      : post.imageUrl;
+  const isEmptyOrDefaultImage =
+    !post.imageUrl ||
+    post.imageUrl === "/images/places/default.svg" ||
+    failedUrl === post.imageUrl;
+  const imgSrc = isEmptyOrDefaultImage
+    ? "/images/places/default.svg"
+    : post.imageUrl;
 
   const comments = post.comments ?? [];
   const mediaUrls = post.mediaUrls ?? [];
@@ -105,10 +108,10 @@ export function PostCard({
         }
       }}
       aria-pressed={isSelected}
-      className={`group relative cursor-pointer overflow-hidden rounded-2xl border transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+      className={`group relative cursor-pointer overflow-hidden rounded-2xl transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F2942] dark:focus-visible:ring-amber-400 ${
         isSelected
-          ? "border-teal-500 bg-white shadow-[0_0_0_1px_rgba(20,184,166,0.35),0_12px_30px_-10px_rgba(20,184,166,0.28)] dark:border-teal-400/80 dark:bg-slate-900/95 dark:shadow-[0_0_0_1px_rgba(45,212,191,0.35),0_12px_30px_-10px_rgba(20,184,166,0.35)]"
-          : "border-slate-200 bg-white shadow-sm hover:border-slate-300 hover:shadow-md dark:border-slate-800/90 dark:bg-slate-900/55 dark:shadow-none dark:hover:border-slate-700 dark:hover:bg-slate-900/85"
+          ? "bg-white ring-2 ring-[#0F2942] shadow-[0_10px_30px_-10px_rgba(15,41,66,0.28)] dark:bg-[#0F172A] dark:ring-[#D97706]"
+          : "bg-white ring-1 ring-slate-900/5 shadow-sm hover:shadow-md hover:ring-[#0F2942]/20 dark:bg-[#0F172A]/85 dark:ring-white/10 dark:shadow-none dark:hover:bg-[#131E33]"
       }`}
     >
       {/* Medya / Kapak Alanı (Tam Sığdır - Kırpma Yok) */}
@@ -123,6 +126,25 @@ export function PostCard({
                 onClick={(e) => e.stopPropagation()}
                 className="max-h-[380px] w-full rounded-xl object-contain"
               />
+            ) : isEmptyOrDefaultImage ? (
+              <div className="flex h-36 w-full flex-col items-start justify-between rounded-xl bg-gradient-to-br from-[#0F2942] via-[#163B5C] to-[#1E3A5F] p-4 text-white">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#D97706]" />
+                  <span className="h-2 w-2 rounded-full bg-[#f29cb5]" />
+                  <span className="h-2 w-2 rounded-full bg-[#16a34a]" />
+                  <span className="ml-1 text-[10px] font-semibold uppercase tracking-wider text-sky-200/90">
+                    {post.district}
+                  </span>
+                </div>
+                <div className="space-y-0.5">
+                  <p className="line-clamp-1 text-sm font-bold tracking-tight text-white">
+                    {post.title}
+                  </p>
+                  <p className="text-[11px] text-sky-200/80">
+                    İstanbul Rotam · Keşif Notu
+                  </p>
+                </div>
+              </div>
             ) : (
               <button
                 type="button"
@@ -140,7 +162,7 @@ export function PostCard({
                   onError={() => setFailedUrl(post.imageUrl)}
                   className="max-h-[380px] w-full rounded-xl object-contain"
                 />
-                <span className="pointer-events-none absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/65 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/img:opacity-100">
+                <span className="pointer-events-none absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#0F2942]/80 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/img:opacity-100">
                   <Maximize2 className="h-3.5 w-3.5" />
                 </span>
               </button>
@@ -191,8 +213,8 @@ export function PostCard({
                   Mesaj Gönder
                 </button>
               )}
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-500/10 px-2 py-0.5 text-[10px] font-medium text-teal-700 dark:text-teal-300">
-                <MapPin className="h-2.5 w-2.5" />
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0F2942]/8 px-2 py-0.5 text-[10px] font-semibold text-[#0F2942] dark:bg-white/10 dark:text-sky-200">
+                <MapPin className="h-2.5 w-2.5 text-[#D97706]" />
                 {post.district}
               </span>
             </div>
@@ -285,7 +307,7 @@ export function PostCard({
 
         {/* Başlık & Mekan Değerlendirme Yıldızları */}
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-[15px] font-semibold leading-snug text-slate-900 transition-colors group-hover:text-teal-700 dark:text-slate-50 dark:group-hover:text-teal-200">
+          <h3 className="text-[15px] font-bold leading-snug text-[#0F2942] transition-colors group-hover:text-[#D97706] dark:text-slate-50 dark:group-hover:text-amber-300">
             {post.title}
           </h3>
           {post.postType === "review" &&
