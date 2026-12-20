@@ -287,9 +287,12 @@ export function AppShell() {
     accuracy: number;
   } | null>(null);
   const [isTrackingUser, setIsTrackingUser] = useState(false);
+  const [isLocatingUser, setIsLocatingUser] = useState(false);
   const [userFollowTick, setUserFollowTick] = useState(0);
   const userWatchIdRef = useRef<number | null>(null);
   const hasCenteredUserRef = useRef(false);
+  const hasNotifiedFreshFixRef = useRef(false);
+  const LAST_LOCATION_KEY = "istanbul-rotam-last-location";
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isFareModalOpen, setIsFareModalOpen] = useState(false);
   const hasTomTomKey = Boolean(getTomTomApiKey());
@@ -313,36 +316,105 @@ export function AppShell() {
       navigator.geolocation.clearWatch(userWatchIdRef.current);
       userWatchIdRef.current = null;
       setIsTrackingUser(false);
+      setIsLocatingUser(false);
       notify("info", "Canlı konum takibi kapatıldı.");
       return;
     }
 
+    if (isLocatingUser) return;
+
+    const persistLocation = (loc: { lat: number; lng: number; accuracy: number }) => {
+      try {
+        localStorage.setItem(LAST_LOCATION_KEY, JSON.stringify(loc));
+      } catch {
+        // sessizce geç
+      }
+    };
+
+    const applyFix = (
+      pos: GeolocationPosition,
+      options: { isHighAccuracy: boolean }
+    ) => {
+      const nextLoc = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+        accuracy: Math.max(10, pos.coords.accuracy || 25),
+      };
+      setUserLocation(nextLoc);
+      setReferenceCenter([nextLoc.lat, nextLoc.lng]);
+      setHasMovedForProximity(true);
+      setIsLocatingUser(false);
+      persistLocation(nextLoc);
+
+      if (!hasCenteredUserRef.current) {
+        hasCenteredUserRef.current = true;
+        setUserFollowTick((prev) => prev + 1);
+      }
+
+      if (!hasNotifiedFreshFixRef.current) {
+        hasNotifiedFreshFixRef.current = true;
+        notify(
+          "success",
+          options.isHighAccuracy
+            ? "Hassas canlı konumunuz bulundu."
+            : "Konumunuz bulundu, hassas konum güncelleniyor..."
+        );
+      }
+    };
+
     hasCenteredUserRef.current = false;
+    hasNotifiedFreshFixRef.current = false;
     setIsTrackingUser(true);
+    setIsLocatingUser(true);
 
-    userWatchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        const nextLoc = {
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-          accuracy: Math.max(10, pos.coords.accuracy || 25),
+    // 1) Önce localStorage'daki son konuma beklemeden odaklan
+    try {
+      const cachedRaw = localStorage.getItem(LAST_LOCATION_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw) as {
+          lat: number;
+          lng: number;
+          accuracy?: number;
         };
-        setUserLocation(nextLoc);
-        setReferenceCenter([nextLoc.lat, nextLoc.lng]);
-        setHasMovedForProximity(true);
-
-        if (!hasCenteredUserRef.current) {
+        if (
+          typeof cached.lat === "number" &&
+          typeof cached.lng === "number" &&
+          !Number.isNaN(cached.lat) &&
+          !Number.isNaN(cached.lng)
+        ) {
+          setUserLocation({
+            lat: cached.lat,
+            lng: cached.lng,
+            accuracy: Math.max(15, cached.accuracy || 80),
+          });
+          setReferenceCenter([cached.lat, cached.lng]);
           hasCenteredUserRef.current = true;
           setUserFollowTick((prev) => prev + 1);
-          notify("success", "Canlı konumunuz haritada bulundu.");
         }
+      }
+    } catch {
+      // önbellek okunamadıysa yoksay
+    }
+
+    // 2) Hızlı/önbellekli konum (enableHighAccuracy: false)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => applyFix(pos, { isHighAccuracy: false }),
+      () => {
+        // Hızlı konum başarısızsa arka plandaki hassas watchPosition devam eder
       },
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: 4000 }
+    );
+
+    // 3) Hemen ardından arka planda hassas konum takibi (enableHighAccuracy: true)
+    userWatchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => applyFix(pos, { isHighAccuracy: true }),
       (err) => {
         if (userWatchIdRef.current !== null) {
           navigator.geolocation.clearWatch(userWatchIdRef.current);
           userWatchIdRef.current = null;
         }
         setIsTrackingUser(false);
+        setIsLocatingUser(false);
         notify(
           "error",
           err.code === 1
@@ -352,7 +424,7 @@ export function AppShell() {
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
     );
-  }, [isTrackingUser, notify]);
+  }, [isTrackingUser, isLocatingUser, notify]);
 
   const handleToggleTrafficIncidents = useCallback(async () => {
     const ttKey = getTomTomApiKey();
@@ -2052,6 +2124,7 @@ export function AppShell() {
           trafficIncidents={trafficIncidents}
           userLocation={userLocation}
           isTrackingUser={isTrackingUser}
+          isLocatingUser={isLocatingUser}
           userFollowTick={userFollowTick}
           theme={theme}
           focusedLine={focusedLine}

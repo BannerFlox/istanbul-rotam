@@ -46,6 +46,7 @@ interface DynamicIstanbulMapProps {
   trafficIncidents: TrafficIncident[];
   userLocation: { lat: number; lng: number; accuracy: number } | null;
   isTrackingUser: boolean;
+  isLocatingUser?: boolean;
   userFollowTick: number;
   theme: ThemeMode;
   focusedLine: RailLine | null;

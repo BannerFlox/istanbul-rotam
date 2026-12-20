@@ -21,6 +21,7 @@ import {
   Bus,
   Crosshair,
   Heart,
+  Loader2,
   MapPin,
   Minus,
   Plus,
@@ -67,6 +68,7 @@ interface IstanbulMapProps {
   trafficIncidents?: TrafficIncident[];
   userLocation?: { lat: number; lng: number; accuracy: number } | null;
   isTrackingUser?: boolean;
+  isLocatingUser?: boolean;
   userFollowTick?: number;
   theme?: ThemeMode;
   focusedLine: RailLine | null;
@@ -405,10 +407,12 @@ function MapController({
 function ZoomControlButtons({
   onLocateMe,
   isTrackingUser = false,
+  isLocatingUser = false,
   layersFab,
 }: {
   onLocateMe?: () => void;
   isTrackingUser?: boolean;
+  isLocatingUser?: boolean;
   layersFab?: React.ReactNode;
 }) {
   const map = useMap();
@@ -419,15 +423,32 @@ function ZoomControlButtons({
         <button
           type="button"
           onClick={onLocateMe}
-          aria-label={isTrackingUser ? "Canlı konum takibini kapat" : "Konumuma git"}
-          title={isTrackingUser ? "Takibi Kapat" : "Konumuma Git"}
+          aria-busy={isLocatingUser}
+          aria-label={
+            isLocatingUser
+              ? "Konum aranıyor"
+              : isTrackingUser
+              ? "Canlı konum takibini kapat"
+              : "Konumuma git"
+          }
+          title={
+            isLocatingUser
+              ? "Konum aranıyor..."
+              : isTrackingUser
+              ? "Takibi Kapat"
+              : "Konumuma Git"
+          }
           className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-all active:scale-95 ${
             isTrackingUser
               ? "border-blue-500 bg-blue-600 text-white hover:bg-blue-500"
               : "border-slate-200 bg-white/95 text-teal-600 hover:bg-white dark:border-slate-800 dark:bg-slate-950/90 dark:text-teal-400 dark:hover:bg-slate-900"
-          }`}
+          } ${isLocatingUser ? "animate-pulse" : ""}`}
         >
-          <Crosshair className="h-5 w-5" />
+          {isLocatingUser ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : (
+            <Crosshair className="h-5 w-5" />
+          )}
         </button>
       )}
       <div className="flex flex-col overflow-hidden rounded-full border border-slate-200 bg-white/95 shadow-xl backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90">
@@ -466,6 +487,7 @@ export default function IstanbulMap({
   trafficIncidents = [],
   userLocation = null,
   isTrackingUser = false,
+  isLocatingUser = false,
   userFollowTick = 0,
   theme = "dark",
   focusedLine,
@@ -708,6 +730,7 @@ export default function IstanbulMap({
         <ZoomControlButtons
           onLocateMe={onLocateMe}
           isTrackingUser={isTrackingUser}
+          isLocatingUser={isLocatingUser}
           layersFab={layersFab}
         />
 
