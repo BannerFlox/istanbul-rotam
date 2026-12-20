@@ -99,7 +99,38 @@ interface IstanbulMapProps {
   onTrafficError?: () => void;
   onAddPostAtIncident?: (inc: TrafficIncident) => void;
   onRouteFromUserLocation?: () => void;
+  mapResizeTick?: number;
   layersFab?: React.ReactNode;
+}
+
+function MapResizeSync({ resizeTick }: { resizeTick: number }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      map.invalidateSize({ animate: false });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [map, resizeTick]);
+
+  useEffect(() => {
+    const container = map.getContainer();
+    if (!container || typeof ResizeObserver === "undefined") return;
+    let rafId = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        map.invalidateSize({ animate: false });
+      });
+    });
+    observer.observe(container);
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [map]);
+
+  return null;
 }
 
 function createUserGpsIcon(): L.DivIcon {
@@ -518,6 +549,7 @@ export default function IstanbulMap({
   onTrafficError,
   onAddPostAtIncident,
   onRouteFromUserLocation,
+  mapResizeTick = 0,
   layersFab,
 }: IstanbulMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({});
@@ -609,6 +641,8 @@ export default function IstanbulMap({
           userLocation={userLocation}
           userFollowTick={userFollowTick}
         />
+
+        <MapResizeSync resizeTick={mapResizeTick} />
 
         {userLocation && (
           <>

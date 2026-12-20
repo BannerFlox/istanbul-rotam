@@ -77,6 +77,7 @@ interface DynamicIstanbulMapProps {
   onTrafficError?: () => void;
   onAddPostAtIncident?: (inc: TrafficIncident) => void;
   onRouteFromUserLocation?: () => void;
+  mapResizeTick?: number;
   layersFab?: React.ReactNode;
 }
 

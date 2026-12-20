@@ -354,21 +354,21 @@ export function computeBadgesAndPoints(params: {
     badges.push({
       id: `${userId}-first-route`,
       userId,
-      code: "ilk_rota_rehberi",
-      title: "İlk Rota Rehberi",
+      code: "istanbul_rehberi",
+      title: "İstanbul Rehberi",
       description: "Toplulukla ilk ulaşım rotasını paylaştı.",
       color: "#0d9488",
       points: 25,
     });
   }
 
-  if (usesM7) {
+  if (usesM7 || reviewPosts.length >= 1) {
     badges.push({
-      id: `${userId}-m7`,
+      id: `${userId}-watcher`,
       userId,
-      code: "m7_yolcusu",
-      title: "M7 Yolcusu",
-      description: "M7 Yıldız - Mahmutbey hattını rotalarında kullandı.",
+      code: "hat_gozcusu",
+      title: "Hat Gözcüsü",
+      description: "Durak, hat veya durum değerlendirmeleriyle katkı sağladı.",
       color: "#ec4899",
       points: 20,
     });
@@ -378,8 +378,8 @@ export function computeBadgesAndPoints(params: {
     badges.push({
       id: `${userId}-leader`,
       userId,
-      code: "topluluk_lideri",
-      title: "Topluluk Lideri",
+      code: "bulusma_lideri",
+      title: "Buluşma Lideri",
       description: "Grup yürüyüşü veya çoklu rota paylaşımıyla öncülük etti.",
       color: "#6366f1",
       points: 35,

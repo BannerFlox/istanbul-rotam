@@ -1,8 +1,128 @@
 "use client";
 
-import { Award, Flame, Route as RouteIcon, Star, Trophy } from "lucide-react";
+import {
+  Award,
+  BarChart3,
+  Compass,
+  Flame,
+  Route as RouteIcon,
+  Star,
+  Trophy,
+} from "lucide-react";
 import { ExplorerStats } from "@/lib/supabaseFeatures";
+import {
+  THEMATIC_COLLECTIONS,
+  ThematicRouteCollection,
+} from "@/data/thematicCollections";
 import { PlacePost, SharedRouteData } from "@/types";
+import { formatTry } from "@/components/transit/TransitFarePanel";
+
+interface TransportReportCardProps {
+  posts: PlacePost[];
+  userId?: string;
+}
+
+export function TransportReportCard({ posts, userId }: TransportReportCardProps) {
+  const userRoutes = posts.filter(
+    (p) =>
+      p.postType === "route" && (!userId || p.userId === userId)
+  );
+  const totalKm = Number(
+    userRoutes
+      .reduce((acc, p) => acc + (p.routeData?.totalDistanceKm ?? 4.5), 0)
+      .toFixed(1)
+  );
+  const totalBoardings = userRoutes.reduce(
+    (acc, p) => acc + Math.max(1, (p.routeData?.transferCount ?? 0) + 1),
+    0
+  );
+  const payPerRide = userRoutes.reduce(
+    (acc, p) => acc + (p.routeData?.totalFareTry ?? 46.2),
+    0
+  );
+  const estSavings = Math.max(0, Number((payPerRide * 0.32).toFixed(2)));
+
+  return (
+    <div className="rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-50/80 to-white p-3 dark:from-sky-950/20 dark:to-slate-900/70">
+      <div className="mb-2 flex items-center gap-2">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-300">
+          <BarChart3 className="h-4 w-4" />
+        </div>
+        <div>
+          <p className="text-xs font-bold text-slate-900 dark:text-white">
+            Ulaşım Karnesi
+          </p>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+            Kayıtlı {userRoutes.length} rotanızın tahmini özeti
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+        <div className="rounded-xl border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-800 dark:bg-slate-950/60">
+          <span className="block text-slate-500">Toplam Km</span>
+          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+            {totalKm} km
+          </span>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-800 dark:bg-slate-950/60">
+          <span className="block text-slate-500">Biniş</span>
+          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+            {totalBoardings}
+          </span>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-800 dark:bg-slate-950/60">
+          <span className="block text-slate-500">Abonman Avantajı</span>
+          <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-300">
+            {formatTry(estSavings)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ThematicCollectionsCardProps {
+  onSelectCollection: (col: ThematicRouteCollection) => void;
+}
+
+export function ThematicCollectionsCard({
+  onSelectCollection,
+}: ThematicCollectionsCardProps) {
+  return (
+    <div className="rounded-2xl border border-indigo-500/30 bg-white p-3 shadow-sm dark:border-indigo-500/20 dark:bg-slate-900/70">
+      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+        <Compass className="h-3.5 w-3.5" />
+        <span>Tematik Rota Koleksiyonları</span>
+      </div>
+      <div className="space-y-1.5">
+        {THEMATIC_COLLECTIONS.map((col) => (
+          <button
+            key={col.id}
+            type="button"
+            onClick={() => onSelectCollection(col)}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-left transition-colors hover:border-indigo-500/50 hover:bg-indigo-500/5 dark:border-slate-800 dark:bg-slate-950/60"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                {col.title}
+              </p>
+              <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                {col.subtitle}
+              </p>
+            </div>
+            <span
+              className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold text-white"
+              style={{ backgroundColor: col.color }}
+            >
+              {col.badge}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 interface UserBadgesCardProps {
   stats: ExplorerStats;

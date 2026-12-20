@@ -28,8 +28,11 @@ import { ExplorerStats } from "@/lib/supabaseFeatures";
 import { PostCard } from "./PostCard";
 import {
   ExploreLeaderboard,
+  ThematicCollectionsCard,
+  TransportReportCard,
   UserBadgesCard,
 } from "@/components/social/BadgesAndLeaderboard";
+import { ThematicRouteCollection } from "@/data/thematicCollections";
 import { CommunitiesPanel } from "@/components/social/CommunitiesPanel";
 import { SavedPlacesPanel } from "@/components/social/SavedPlacesBar";
 
@@ -73,6 +76,7 @@ interface FeedSidebarProps {
   onRemoveSavedPlace: (id: string) => Promise<void>;
   onQuickRouteBetween: (from: SavedPlace, to: SavedPlace) => void;
   onQuickRouteFromHere: (to: SavedPlace) => void;
+  onSelectCollection: (col: ThematicRouteCollection) => void;
   onFeedTabChange: (tab: FeedTab) => void;
   onDiaryFilterChange: (filter: DiaryFilter) => void;
   onDistrictChange: (district: string) => void;
@@ -138,6 +142,7 @@ export function FeedSidebar({
   onRemoveSavedPlace,
   onQuickRouteBetween,
   onQuickRouteFromHere,
+  onSelectCollection,
   onFeedTabChange,
   onDiaryFilterChange,
   onDistrictChange,
@@ -365,18 +370,24 @@ export function FeedSidebar({
         />
 
         {feedTab === "diary" && userStats && (
-          <UserBadgesCard stats={userStats} />
+          <>
+            <UserBadgesCard stats={userStats} />
+            <TransportReportCard posts={posts} userId={currentUser?.id} />
+          </>
         )}
 
         {feedTab === "communities" ? (
           <>
             {!selectedCommunity && (
-              <ExploreLeaderboard
-                posts={posts}
-                leaderboard={leaderboard}
-                onLoadSharedRoute={onLoadSharedRoute}
-                onSelectPost={onSelectPost}
-              />
+              <>
+                <ThematicCollectionsCard onSelectCollection={onSelectCollection} />
+                <ExploreLeaderboard
+                  posts={posts}
+                  leaderboard={leaderboard}
+                  onLoadSharedRoute={onLoadSharedRoute}
+                  onSelectPost={onSelectPost}
+                />
+              </>
             )}
             <CommunitiesPanel
             currentUser={currentUser}

@@ -8,6 +8,7 @@ import {
   CreditCard,
   Footprints,
   Globe,
+  Link2,
   Loader2,
   Locate,
   Lock,
@@ -41,6 +42,7 @@ import {
   TransitItinerary,
   TransitVehicle,
 } from "@/types";
+import { MultiModalAlternative } from "@/lib/multimodalRouter";
 import { CustomRouteBuilder } from "./CustomRouteBuilder";
 import { StatusSignalsPanel } from "./StatusSignalsPanel";
 import { formatTry } from "./TransitFarePanel";
@@ -254,6 +256,8 @@ interface RoutePlannerProps {
   plannerMode: PlannerMode;
   waypoints: RouteWaypoint[];
   transitItinerary: TransitItinerary | null;
+  transitAlternatives?: MultiModalAlternative[];
+  selectedAltId?: string | null;
   routeData: CalculatedRouteData | null;
   isCalculating: boolean;
   cardType: CardType;
@@ -281,6 +285,8 @@ interface RoutePlannerProps {
   onCustomStepsChange: (steps: CustomRouteStep[]) => void;
   onSavedAlternativesChange: (alts: SavedRouteAlternative[]) => void;
   onEnsureIettLoaded: () => void;
+  onSelectAlt?: (altId: string) => void;
+  onCopyRouteLink?: () => void;
   onUseAsEventRoute: (title: string, routeData: EventRouteData) => void;
   onShareRoute: (payload: {
     title: string;
@@ -295,6 +301,8 @@ export function RoutePlanner({
   plannerMode,
   waypoints,
   transitItinerary,
+  transitAlternatives = [],
+  selectedAltId = null,
   routeData,
   isCalculating,
   cardType,
@@ -322,6 +330,8 @@ export function RoutePlanner({
   onCustomStepsChange,
   onSavedAlternativesChange,
   onEnsureIettLoaded,
+  onSelectAlt,
+  onCopyRouteLink,
   onUseAsEventRoute,
   onShareRoute,
 }: RoutePlannerProps) {
@@ -585,6 +595,64 @@ export function RoutePlanner({
               </div>
             ) : (
               <div className="space-y-2.5">
+                {/* Multi-Modal Alternatif Kartları (Önerilen / Alternatif) */}
+                {transitAlternatives.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Rota Alternatifleri ({transitAlternatives.length})
+                    </span>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {transitAlternatives.map((alt) => {
+                        const isActive =
+                          selectedAltId === alt.id ||
+                          (!selectedAltId && alt.badge === "recommended");
+                        return (
+                          <button
+                            key={alt.id}
+                            type="button"
+                            onClick={() => onSelectAlt?.(alt.id)}
+                            className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left transition-colors ${
+                              isActive
+                                ? "border-teal-500 bg-teal-500/10 dark:border-teal-400/70 dark:bg-teal-950/30"
+                                : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/60"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                                    alt.badge === "recommended"
+                                      ? "bg-emerald-500/20 text-emerald-800 dark:text-emerald-300"
+                                      : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                  }`}
+                                >
+                                  {alt.badge === "recommended"
+                                    ? "Önerilen"
+                                    : "Alternatif"}
+                                </span>
+                                <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                                  {alt.label}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                {alt.subtitle} · {alt.itinerary.transferCount} aktarma
+                              </p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className="text-xs font-bold text-teal-700 dark:text-teal-300">
+                                {formatMinutesTr(alt.itinerary.totalDurationMin)}
+                              </p>
+                              <p className="font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                                {formatTry(alt.itinerary.totalFareTry)}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Özet Kartı */}
                 <div className="rounded-2xl border border-teal-500/35 bg-gradient-to-br from-slate-50 to-slate-100 p-3 dark:from-slate-900 dark:to-slate-950">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
@@ -634,24 +702,37 @@ export function RoutePlanner({
                   </div>
                 </div>
 
-                {/* Rotayı Toplulukla Paylaş */}
+                {/* Rotayı Toplulukla Paylaş & Linki Kopyala */}
                 <div className="space-y-2">
                   {!showShareForm ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const fromLbl = waypoints[0]?.label.split("(")[0]?.trim() || "Başlangıç";
-                        const toLbl =
-                          waypoints[waypoints.length - 1]?.label.split("(")[0]?.trim() ||
-                          "Varış";
-                        setShareTitle(`${fromLbl} → ${toLbl} Rotası`);
-                        setShowShareForm(true);
-                      }}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-teal-500/40 bg-teal-600 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-500 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
-                    >
-                      <Share2 className="h-3.5 w-3.5" />
-                      <span>Rotayı Toplulukla Paylaş</span>
-                    </button>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const fromLbl = waypoints[0]?.label.split("(")[0]?.trim() || "Başlangıç";
+                          const toLbl =
+                            waypoints[waypoints.length - 1]?.label.split("(")[0]?.trim() ||
+                            "Varış";
+                          setShareTitle(`${fromLbl} → ${toLbl} Rotası`);
+                          setShowShareForm(true);
+                        }}
+                        className="col-span-2 flex items-center justify-center gap-1.5 rounded-2xl border border-teal-500/40 bg-teal-600 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-500 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>Toplulukla Paylaş</span>
+                      </button>
+                      {onCopyRouteLink && (
+                        <button
+                          type="button"
+                          onClick={onCopyRouteLink}
+                          title="Rota Linkini Kopyala"
+                          className="col-span-1 flex items-center justify-center gap-1 rounded-2xl border border-slate-300 bg-white py-2 text-[11px] font-semibold text-slate-700 hover:border-teal-500/50 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          <span>Link</span>
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <form
                       onSubmit={async (e) => {

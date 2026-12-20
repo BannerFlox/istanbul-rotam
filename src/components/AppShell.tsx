@@ -46,10 +46,13 @@ import {
   updateGroupEventRoute,
   upsertEventLiveLocation,
 } from "@/lib/supabaseSocial";
+import { distanceMeters } from "@/lib/transitRouter";
 import {
-  distanceMeters,
-  findStepByStepTransitRoute,
-} from "@/lib/transitRouter";
+  decodeRouteFromQueryParam,
+  encodeRouteToQueryParam,
+  findMultiModalAlternatives,
+} from "@/lib/multimodalRouter";
+import { ThematicRouteCollection } from "@/data/thematicCollections";
 import {
   addSavedPlace,
   buildExplorerLeaderboard,
@@ -215,6 +218,7 @@ export function AppShell() {
   const [cardType, setCardType] = useState<CardType>("tam");
   const [metrobusTierId, setMetrobusTierId] = useState<MetrobusTierId>("4-9");
   const [vehicles, setVehicles] = useState<TransitVehicle[]>(["metro", "bus"]);
+  const [selectedAltId, setSelectedAltId] = useState<string | null>(null);
 
   const waypointsKey = useMemo(
     () =>
@@ -228,19 +232,23 @@ export function AppShell() {
     waypoints.length >= 2 &&
     routeResult?.key !== waypointsKey;
 
-  const transitItinerary = useMemo(() => {
-    if (plannerMode !== "transit" || !railNetwork || waypoints.length < 2) {
-      return null;
+  const transitAlternatives = useMemo(() => {
+    if (plannerMode !== "transit" || waypoints.length < 2) {
+      return [];
     }
     const origin = waypoints[0];
     const destination = waypoints[waypoints.length - 1];
-    return findStepByStepTransitRoute(
-      railNetwork,
-      origin,
-      destination,
-      cardType
-    );
+    return findMultiModalAlternatives(railNetwork, origin, destination, cardType);
   }, [plannerMode, railNetwork, waypoints, cardType]);
+
+  const transitItinerary = useMemo(() => {
+    if (transitAlternatives.length === 0) return null;
+    if (selectedAltId) {
+      const matched = transitAlternatives.find((a) => a.id === selectedAltId);
+      if (matched) return matched.itinerary;
+    }
+    return transitAlternatives[0].itinerary;
+  }, [transitAlternatives, selectedAltId]);
 
   // Nominatim Konum Arama
   const [searchedPlace, setSearchedPlace] = useState<NominatimPlace | null>(null);
@@ -294,8 +302,141 @@ export function AppShell() {
   const hasNotifiedFreshFixRef = useRef(false);
   const LAST_LOCATION_KEY = "istanbul-rotam-last-location";
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const SIDEBAR_WIDTH_KEY = "istanbul-rotam-sidebar-width";
+  const DEFAULT_SIDEBAR_WIDTH = 380;
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+        if (!Number.isNaN(raw) && raw >= 280 && raw <= 560) return raw;
+      } catch {
+        // yoksay
+      }
+    }
+    return DEFAULT_SIDEBAR_WIDTH;
+  });
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [mapResizeTick, setMapResizeTick] = useState(0);
+  const dragStartRef = useRef<{ x: number; startWidth: number } | null>(null);
   const [isFareModalOpen, setIsFareModalOpen] = useState(false);
   const hasTomTomKey = Boolean(getTomTomApiKey());
+
+  // Paylaşılan rota linkini (?route=...) açılışta otomatik yükle
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("route");
+    if (!raw) return;
+    const decoded = decodeRouteFromQueryParam(raw);
+    if (!decoded || decoded.waypoints.length === 0) return;
+
+    const id = window.setTimeout(() => {
+      setRouteMode(true);
+      setPlannerMode(decoded.mode === "manual" ? "manual" : "transit");
+      if (decoded.cardType) setCardType(decoded.cardType);
+      setWaypoints(
+        decoded.waypoints.map((w, idx) => ({
+          id: `wp-link-${idx}-${Date.now()}`,
+          label: w.label,
+          lat: w.lat,
+          lng: w.lng,
+        }))
+      );
+      setMobileMode("map");
+      notify("success", "Paylaşılan rota haritaya yüklendi!");
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [notify]);
+
+  const handleCopyRouteLink = useCallback(async () => {
+    if (waypoints.length < 2) {
+      notify("info", "Link kopyalamak için en az 2 nokta seçin.");
+      return;
+    }
+    const encoded = encodeRouteToQueryParam({
+      mode: plannerMode,
+      cardType,
+      waypoints: waypoints.map((w) => ({
+        label: w.label,
+        lat: Number(w.lat.toFixed(5)),
+        lng: Number(w.lng.toFixed(5)),
+      })),
+    });
+    const url = `${window.location.origin}${window.location.pathname}?route=${encoded}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      notify("success", "Rota linki panoya kopyalandı!");
+    } catch {
+      notify("info", `Paylaşım linki hazır: ${url.slice(0, 56)}...`);
+    }
+  }, [waypoints, plannerMode, cardType, notify]);
+
+  const handleSelectCollection = useCallback(
+    (col: ThematicRouteCollection) => {
+      setRouteMode(true);
+      setPlannerMode("transit");
+      setSelectedAltId(null);
+      setWaypoints(col.waypoints);
+      setMobileMode("map");
+      notify("success", `"${col.title}" koleksiyon rotası haritada açıldı!`);
+    },
+    [notify]
+  );
+
+  const handleSplitPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      setIsDraggingSplit(true);
+      dragStartRef.current = {
+        x: e.clientX,
+        startWidth: isSidebarOpen ? sidebarWidth : 0,
+      };
+    },
+    [isSidebarOpen, sidebarWidth]
+  );
+
+  const handleSplitPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!dragStartRef.current) return;
+      const nextRaw =
+        dragStartRef.current.startWidth + (e.clientX - dragStartRef.current.x);
+
+      if (nextRaw < 160) {
+        setIsSidebarOpen(false);
+        return;
+      }
+
+      const maxWidth = Math.min(560, Math.round(window.innerWidth * 0.45));
+      const clamped = Math.max(280, Math.min(maxWidth, nextRaw));
+      setIsSidebarOpen(true);
+      setSidebarWidth(clamped);
+    },
+    []
+  );
+
+  const handleSplitPointerUp = useCallback(() => {
+    if (!dragStartRef.current) return;
+    dragStartRef.current = null;
+    setIsDraggingSplit(false);
+    setMapResizeTick((prev) => prev + 1);
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
+    } catch {
+      // yoksay
+    }
+  }, [sidebarWidth]);
+
+  const handleSplitDoubleClick = useCallback(() => {
+    setIsSidebarOpen(true);
+    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+    setMapResizeTick((prev) => prev + 1);
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(DEFAULT_SIDEBAR_WIDTH));
+    } catch {
+      // yoksay
+    }
+  }, []);
 
   // Unmount sırasında canlı konum izlemeyi temizle
   useEffect(() => {
@@ -418,7 +559,11 @@ export function AppShell() {
         notify(
           "error",
           err.code === 1
-            ? "Konum izni reddedildi. Tarayıcı ayarlarından izin verebilirsiniz."
+            ? "Konum izni reddedildi (PERMISSION_DENIED). Tarayıcı ayarlarından izin verebilirsiniz."
+            : err.code === 2
+            ? "Konum bilgisi şu an kullanılamıyor (POSITION_UNAVAILABLE)."
+            : err.code === 3
+            ? "Konum isteği zaman aşımına uğradı (TIMEOUT). Tekrar deneyin."
             : "Konum alınamadı. Lütfen tekrar deneyin."
         );
       },
@@ -2023,12 +2168,17 @@ export function AppShell() {
       : "h-[64px]";
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900 lg:flex dark:bg-slate-950 dark:text-slate-100">
-      {/* Sol Panel (Masaüstünde Daraltılabilir) - Kaydırılabilir Sosyal Akış, Topluluklar & Günlüğüm */}
+    <div
+      className={`relative h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900 lg:flex dark:bg-slate-950 dark:text-slate-100 ${
+        isDraggingSplit ? "select-none" : ""
+      }`}
+    >
+      {/* Sol Panel (Masaüstünde Sürüklenebilir & Daraltılabilir) - Kaydırılabilir Sosyal Akış, Topluluklar & Günlüğüm */}
       <div
-        className={`relative hidden h-full shrink-0 border-r border-slate-200 transition-all duration-300 lg:block dark:border-slate-800/90 ${
-          isSidebarOpen ? "lg:w-[35%] lg:max-w-[480px]" : "lg:w-0 lg:overflow-hidden lg:border-r-0"
-        }`}
+        style={isSidebarOpen ? { width: `${sidebarWidth}px` } : { width: "0px" }}
+        className={`relative hidden h-full shrink-0 border-r border-slate-200 lg:block dark:border-slate-800/90 ${
+          isDraggingSplit ? "" : "transition-[width] duration-200"
+        } ${isSidebarOpen ? "" : "overflow-hidden border-r-0"}`}
       >
         {isSidebarOpen && (
         <FeedSidebar
@@ -2089,10 +2239,29 @@ export function AppShell() {
           onRemoveSavedPlace={handleRemoveSavedPlace}
           onQuickRouteBetween={handleQuickRouteBetween}
           onQuickRouteFromHere={handleQuickRouteFromHere}
+          onSelectCollection={handleSelectCollection}
           onOpenAuth={() => setIsAuthModalOpen(true)}
           onSignOut={handleSignOut}
         />
         )}
+      </div>
+
+      {/* 6px Dikey Sürüklenebilir Split Tutamacı (Masaüstü lg+) */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Sol panel genişliğini ayarla"
+        title="Sürükleyerek genişliği ayarla · Çift tık: varsayılan (380px)"
+        onPointerDown={handleSplitPointerDown}
+        onPointerMove={handleSplitPointerMove}
+        onPointerUp={handleSplitPointerUp}
+        onPointerCancel={handleSplitPointerUp}
+        onDoubleClick={handleSplitDoubleClick}
+        className={`hidden h-full w-[6px] shrink-0 cursor-col-resize items-center justify-center bg-transparent transition-colors hover:bg-teal-500/40 active:bg-teal-500/70 lg:flex ${
+          isDraggingSplit ? "bg-teal-500/60" : ""
+        }`}
+      >
+        <span className="h-10 w-[2px] rounded-full bg-slate-300 dark:bg-slate-700" />
       </div>
 
       {/* Sağ Panel (Masaüstünde Dinamik Genişlik, Mobilde Tam Ekran) - TomTom İnteraktif Harita */}
@@ -2100,7 +2269,10 @@ export function AppShell() {
         {/* Masaüstü Sol Panel Daralt / Genişlet (< / >) Butonu */}
         <button
           type="button"
-          onClick={() => setIsSidebarOpen((prev) => !prev)}
+          onClick={() => {
+            setIsSidebarOpen((prev) => !prev);
+            setMapResizeTick((prev) => prev + 1);
+          }}
           title={isSidebarOpen ? "Paneli Gizle" : "Paneli Genişlet"}
           aria-label={isSidebarOpen ? "Paneli gizle" : "Paneli genişlet"}
           className="hidden h-12 w-6 items-center justify-center rounded-r-xl border border-l-0 border-slate-200 bg-white/95 text-slate-700 shadow-lg backdrop-blur-md transition-colors hover:bg-slate-100 hover:text-teal-600 lg:flex lg:absolute lg:left-0 lg:top-1/2 lg:z-[1040] lg:-translate-y-1/2 dark:border-slate-800 dark:bg-slate-950/90 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-teal-300"
@@ -2154,6 +2326,7 @@ export function AppShell() {
           onViewportCenterChange={handleViewportCenterChange}
           onResetViewRef={handleRegisterResetView}
           onLocateMe={handleToggleUserLocationTracking}
+          mapResizeTick={mapResizeTick}
           onAddPostAtIncident={(inc) => {
             if (!currentUser) {
               notify("info", "Anı veya yorum eklemek için lütfen giriş yapın.");
@@ -2441,6 +2614,8 @@ export function AppShell() {
               plannerMode={plannerMode}
               waypoints={waypoints}
               transitItinerary={transitItinerary}
+              transitAlternatives={transitAlternatives}
+              selectedAltId={selectedAltId}
               routeData={routeData}
               isCalculating={isCalculatingRoute}
               cardType={cardType}
@@ -2478,6 +2653,10 @@ export function AppShell() {
               onSavedAlternativesChange={setSavedAlternatives}
               onEnsureIettLoaded={() => {
                 void handleEnsureIettLoaded();
+              }}
+              onSelectAlt={setSelectedAltId}
+              onCopyRouteLink={() => {
+                void handleCopyRouteLink();
               }}
               onUseAsEventRoute={handleUseCustomRouteAsEvent}
               onShareRoute={handleShareRoute}
@@ -2688,6 +2867,7 @@ export function AppShell() {
               onRemoveSavedPlace={handleRemoveSavedPlace}
               onQuickRouteBetween={handleQuickRouteBetween}
               onQuickRouteFromHere={handleQuickRouteFromHere}
+              onSelectCollection={handleSelectCollection}
               onOpenAuth={() => setIsAuthModalOpen(true)}
               onSignOut={handleSignOut}
             />
