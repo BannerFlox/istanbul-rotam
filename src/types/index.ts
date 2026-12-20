@@ -341,3 +341,46 @@ export interface ToastMessage {
   type: "success" | "error" | "info";
   text: string;
 }
+
+export type SavedPlaceIcon = "home" | "school" | "work" | "stadium" | "star";
+
+export interface SavedPlace {
+  id: string;
+  userId?: string;
+  label: string;
+  icon: SavedPlaceIcon;
+  lat: number;
+  lng: number;
+  createdAt?: string;
+}
+
+export type NotificationType =
+  | "comment"
+  | "reply"
+  | "dm"
+  | "event_created"
+  | "event_updated";
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  targetType: "post" | "dm" | "event" | "community";
+  targetId?: string | null;
+  targetUsername?: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface UserBadge {
+  id: string;
+  userId: string;
+  code: string;
+  title: string;
+  description: string;
+  color: string;
+  points: number;
+  earnedAt?: string;
+}

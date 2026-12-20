@@ -43,6 +43,21 @@ import {
   findStepByStepTransitRoute,
 } from "@/lib/transitRouter";
 import {
+  addSavedPlace,
+  buildExplorerLeaderboard,
+  computeBadgesAndPoints,
+  createNotification,
+  fetchNotifications,
+  fetchSavedPlaces,
+  mapNotificationRow,
+  markAllNotificationsRead,
+  markNotificationRead,
+  readLocalSavedPlaces,
+  removeSavedPlace,
+  syncUserBadgesToSupabase,
+} from "@/lib/supabaseFeatures";
+import {
+  AppNotification,
   AuthUserProfile,
   CardType,
   Community,
@@ -60,6 +75,7 @@ import {
   RailLine,
   RailNetworkData,
   RouteWaypoint,
+  SavedPlace,
   SavedRouteAlternative,
   SharedRouteData,
   ToastMessage,
@@ -80,6 +96,7 @@ import {
 import { NewPostModal } from "@/components/map/NewPostModal";
 import { RailLegend } from "@/components/map/RailLegend";
 import { DirectMessageModal } from "@/components/social/DirectMessageModal";
+import { NotificationCenter } from "@/components/social/NotificationCenter";
 import {
   CalculatedRouteData,
   RoutePlanner,
@@ -148,6 +165,12 @@ export function AppShell() {
   >([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const lastLocationSyncRef = useRef<number>(0);
+
+  // Kayıtlı Yerler (Ev/Okul/İş) ve Bildirim Merkezi
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>(() =>
+    typeof window !== "undefined" ? readLocalSavedPlaces() : []
+  );
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   // Yakınlık Keşfi (300m içinde topluluğa açık anılar)
   const [referenceCenter, setReferenceCenter] = useState<[number, number]>([
@@ -380,6 +403,168 @@ export function AppShell() {
       authListener.subscription.unsubscribe();
     };
   }, [loadFeed, loadCommunitiesList]);
+
+  // Seçili kullanıcı için kayıtlı yerler ve bildirimler
+  useEffect(() => {
+    let active = true;
+    const uid = currentUser?.id ?? null;
+
+    fetchSavedPlaces(uid).then((list) => {
+      if (active) setSavedPlaces(list);
+    });
+
+    if (uid) {
+      fetchNotifications(uid).then((list) => {
+        if (active) setNotifications(list);
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id]);
+
+  // Gerçek zamanlı bildirim dinleyicisi (notifications)
+  useEffect(() => {
+    const uid = currentUser?.id;
+    if (!isSupabaseConfigured || !uid) return;
+
+    const channel = supabase
+      .channel(`notifications-realtime-${uid}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${uid}`,
+        },
+        (payload) => {
+          const incoming = mapNotificationRow(
+            payload.new as Record<string, unknown>
+          );
+          setNotifications((prev) =>
+            prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev]
+          );
+          notify("info", `${incoming.title}: ${incoming.body}`);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [currentUser?.id, notify]);
+
+  // Rozet & Katkı Puanı Hesabı (user_badges)
+  const userStats = useMemo(() => {
+    if (!currentUser) return null;
+    const completedEventsCount = events.filter(
+      (ev) => ev.creatorId === currentUser.id
+    ).length;
+    return computeBadgesAndPoints({
+      userId: currentUser.id,
+      username: currentUser.username,
+      posts,
+      completedEventsCount,
+    });
+  }, [currentUser, posts, events]);
+
+  const leaderboard = useMemo(() => buildExplorerLeaderboard(posts), [posts]);
+
+  useEffect(() => {
+    if (!userStats || userStats.badges.length === 0) return;
+    void syncUserBadgesToSupabase(userStats.badges);
+  }, [userStats]);
+
+  // Kayıtlı yerler (Ev / Okul / İş) işlemleri
+  const handleAddSavedPlace = useCallback(
+    async (place: Omit<SavedPlace, "id" | "userId" | "createdAt">) => {
+      const { place: created } = await addSavedPlace(currentUser?.id, place);
+      setSavedPlaces((prev) => [...prev, created]);
+      notify("success", `"${created.label}" kayıtlı yerlerinize eklendi.`);
+    },
+    [currentUser?.id, notify]
+  );
+
+  const handleRemoveSavedPlace = useCallback(
+    async (id: string) => {
+      await removeSavedPlace(currentUser?.id, id);
+      setSavedPlaces((prev) => prev.filter((p) => p.id !== id));
+      notify("info", "Kayıtlı yer kaldırıldı.");
+    },
+    [currentUser?.id, notify]
+  );
+
+  const handleQuickRouteBetween = useCallback(
+    (from: SavedPlace, to: SavedPlace) => {
+      setRouteMode(true);
+      setPlannerMode("transit");
+      setWaypoints([
+        { id: `sp-from-${from.id}-${Date.now()}`, label: from.label, lat: from.lat, lng: from.lng },
+        { id: `sp-to-${to.id}-${Date.now()}`, label: to.label, lat: to.lat, lng: to.lng },
+      ]);
+      setMobileMode("map");
+      notify("success", `${from.label} → ${to.label} rotası hesaplanıyor!`);
+    },
+    [notify]
+  );
+
+  const handleQuickRouteFromHere = useCallback(
+    (to: SavedPlace) => {
+      setRouteMode(true);
+      setPlannerMode("transit");
+      setWaypoints([
+        {
+          id: `sp-cur-${Date.now()}`,
+          label: "Mevcut Harita Konumu",
+          lat: referenceCenter[0],
+          lng: referenceCenter[1],
+        },
+        { id: `sp-to-${to.id}-${Date.now()}`, label: to.label, lat: to.lat, lng: to.lng },
+      ]);
+      setMobileMode("map");
+      notify("success", `Buradan → ${to.label} rotası hesaplanıyor!`);
+    },
+    [referenceCenter, notify]
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(async () => {
+    if (!currentUser) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    await markAllNotificationsRead(currentUser.id);
+    notify("info", "Tüm bildirimler okundu olarak işaretlendi.");
+  }, [currentUser, notify]);
+
+  const handleSelectNotification = useCallback(
+    async (notif: AppNotification) => {
+      if (currentUser && !notif.isRead) {
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
+        );
+        await markNotificationRead(currentUser.id, notif.id);
+      }
+
+      if (notif.targetType === "dm") {
+        setDmRecipient(
+          notif.targetUsername
+            ? { id: notif.targetId ?? undefined, username: notif.targetUsername }
+            : null
+        );
+        setIsDmOpen(true);
+      } else if (notif.targetType === "post" && notif.targetId) {
+        setFeedTab("community");
+        setSelectedPostId(notif.targetId);
+        setLastSelectionSource("map");
+        setSelectionTick((prev) => prev + 1);
+        setMobileMode("peek");
+      } else if (notif.targetType === "event" || notif.targetType === "community") {
+        setFeedTab("communities");
+        setMobileMode("peek");
+      }
+    },
+    [currentUser]
+  );
 
   // Gerçek zamanlı yorum dinleyicisi
   useEffect(() => {
@@ -1199,6 +1384,18 @@ export function AppShell() {
           )
         );
         notify("success", parentId ? "Yanıtınız eklendi." : "Yorumunuz eklendi.");
+        if (targetPost.userId && targetPost.userId !== currentUser.id) {
+          void createNotification({
+            userId: targetPost.userId,
+            type: parentId ? "reply" : "comment",
+            title: parentId
+              ? `@${currentUser.username} yanıt verdi`
+              : `@${currentUser.username} yorum yaptı`,
+            body: `${targetPost.title}: ${content.slice(0, 80)}`,
+            targetType: "post",
+            targetId: targetPost.id,
+          });
+        }
         return true;
       }
 
@@ -1672,6 +1869,13 @@ export function AppShell() {
           onSaveUpdatedEventRoute={handleSaveUpdatedEventRoute}
           onSelectEvent={handleSelectEvent}
           onToggleLiveTracking={handleToggleLiveTracking}
+          savedPlaces={savedPlaces}
+          userStats={userStats}
+          leaderboard={leaderboard}
+          onAddSavedPlace={handleAddSavedPlace}
+          onRemoveSavedPlace={handleRemoveSavedPlace}
+          onQuickRouteBetween={handleQuickRouteBetween}
+          onQuickRouteFromHere={handleQuickRouteFromHere}
           onOpenAuth={() => setIsAuthModalOpen(true)}
           onSignOut={handleSignOut}
         />
@@ -1791,8 +1995,20 @@ export function AppShell() {
               </div>
             </div>
 
-            {/* Sağ: Mesajlar, Tema Değiştirici, Merkez, Katmanlar, Rota Oluştur, Yeni Deneyim Paylaş */}
+            {/* Sağ: Bildirimler, Mesajlar, Tema Değiştirici, Merkez, Katmanlar, Rota Oluştur, Yeni Deneyim Paylaş */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+              {currentUser && (
+                <NotificationCenter
+                  notifications={notifications}
+                  onMarkAllRead={() => {
+                    void handleMarkAllNotificationsRead();
+                  }}
+                  onSelectNotification={(n) => {
+                    void handleSelectNotification(n);
+                  }}
+                />
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -1974,7 +2190,7 @@ export function AppShell() {
       {/* Mobil Alt Çekmece / Sekme Yapısı */}
       <section
         aria-label="Mobil sosyal akış çekmecesi"
-        className={`fixed inset-x-0 bottom-0 z-[1050] flex flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white/95 shadow-[0_-16px_40px_rgba(15,23,42,0.18)] backdrop-blur-xl transition-all duration-300 lg:hidden dark:border-slate-800 dark:bg-slate-950/95 dark:shadow-[0_-16px_40px_rgba(0,0,0,0.65)] ${drawerHeightClass}`}
+        className={`fixed inset-x-0 bottom-14 z-[1050] flex flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white/95 shadow-[0_-16px_40px_rgba(15,23,42,0.18)] backdrop-blur-xl transition-all duration-300 md:bottom-0 lg:hidden dark:border-slate-800 dark:bg-slate-950/95 dark:shadow-[0_-16px_40px_rgba(0,0,0,0.65)] ${drawerHeightClass}`}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800/80">
           <button
@@ -2096,12 +2312,88 @@ export function AppShell() {
               onSaveUpdatedEventRoute={handleSaveUpdatedEventRoute}
               onSelectEvent={handleSelectEvent}
               onToggleLiveTracking={handleToggleLiveTracking}
+              savedPlaces={savedPlaces}
+              userStats={userStats}
+              leaderboard={leaderboard}
+              onAddSavedPlace={handleAddSavedPlace}
+              onRemoveSavedPlace={handleRemoveSavedPlace}
+              onQuickRouteBetween={handleQuickRouteBetween}
+              onQuickRouteFromHere={handleQuickRouteFromHere}
               onOpenAuth={() => setIsAuthModalOpen(true)}
               onSignOut={handleSignOut}
             />
           </div>
         )}
       </section>
+
+      {/* Mobil Alt Sekme Çubuğu (md:hidden — tek elle rahat kullanım) */}
+      <nav
+        aria-label="Mobil alt navigasyon"
+        className="fixed inset-x-0 bottom-0 z-[1070] grid h-14 grid-cols-4 border-t border-slate-200 bg-white/95 backdrop-blur-xl md:hidden dark:border-slate-800 dark:bg-slate-950/95"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setRouteMode(false);
+            setMobileMode("map");
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            mobileMode === "map" && !routeMode
+              ? "text-teal-600 dark:text-teal-400"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+          <MapIcon className="h-4 w-4" />
+          <span>Harita</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRouteMode(false);
+            handleFeedTabChange("communities");
+            setMobileMode("peek");
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            mobileMode !== "map" && feedTab === "communities" && !routeMode
+              ? "text-sky-600 dark:text-sky-400"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>Topluluklar</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRouteMode((prev) => !prev);
+            setMobileMode("map");
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            routeMode
+              ? "text-amber-600 dark:text-amber-400"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+          <RouteIcon className="h-4 w-4" />
+          <span>Rota</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRouteMode(false);
+            handleFeedTabChange("diary");
+            setMobileMode("peek");
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            mobileMode !== "map" && feedTab === "diary" && !routeMode
+              ? "text-amber-600 dark:text-amber-400"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+          <BookHeart className="h-4 w-4" />
+          <span>Günlüğüm</span>
+        </button>
+      </nav>
 
       {/* Modallar */}
       <AuthModal

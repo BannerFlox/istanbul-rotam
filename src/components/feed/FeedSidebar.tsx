@@ -21,10 +21,17 @@ import {
   GroupEvent,
   PlacePost,
   RouteWaypoint,
+  SavedPlace,
   SharedRouteData,
 } from "@/types";
+import { ExplorerStats } from "@/lib/supabaseFeatures";
 import { PostCard } from "./PostCard";
+import {
+  ExploreLeaderboard,
+  UserBadgesCard,
+} from "@/components/social/BadgesAndLeaderboard";
 import { CommunitiesPanel } from "@/components/social/CommunitiesPanel";
+import { SavedPlacesPanel } from "@/components/social/SavedPlacesBar";
 import { TransitFarePanel } from "@/components/transit/TransitFarePanel";
 
 export type FeedTab = "community" | "communities" | "diary";
@@ -57,6 +64,16 @@ interface FeedSidebarProps {
   draftEventWaypoints: RouteWaypoint[];
   isLoadingCommunities: boolean;
   isLoadingEvents: boolean;
+  // Kayıtlı Yerler & Rozetler
+  savedPlaces: SavedPlace[];
+  userStats: ExplorerStats | null;
+  leaderboard: ExplorerStats[];
+  onAddSavedPlace: (
+    place: Omit<SavedPlace, "id" | "userId" | "createdAt">
+  ) => Promise<void>;
+  onRemoveSavedPlace: (id: string) => Promise<void>;
+  onQuickRouteBetween: (from: SavedPlace, to: SavedPlace) => void;
+  onQuickRouteFromHere: (to: SavedPlace) => void;
   onFeedTabChange: (tab: FeedTab) => void;
   onDiaryFilterChange: (filter: DiaryFilter) => void;
   onDistrictChange: (district: string) => void;
@@ -115,6 +132,13 @@ export function FeedSidebar({
   draftEventWaypoints,
   isLoadingCommunities,
   isLoadingEvents,
+  savedPlaces,
+  userStats,
+  leaderboard,
+  onAddSavedPlace,
+  onRemoveSavedPlace,
+  onQuickRouteBetween,
+  onQuickRouteFromHere,
   onFeedTabChange,
   onDiaryFilterChange,
   onDistrictChange,
@@ -332,8 +356,30 @@ export function FeedSidebar({
 
       {/* Kaydırılabilir İçerik */}
       <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4 sm:px-5">
+        {/* Ev / Okul / İş Kayıtlı Yer Kısayolları */}
+        <SavedPlacesPanel
+          places={savedPlaces}
+          onAddPlace={onAddSavedPlace}
+          onRemovePlace={onRemoveSavedPlace}
+          onQuickRouteBetween={onQuickRouteBetween}
+          onQuickRouteFromHere={onQuickRouteFromHere}
+        />
+
+        {feedTab === "diary" && userStats && (
+          <UserBadgesCard stats={userStats} />
+        )}
+
         {feedTab === "communities" ? (
-          <CommunitiesPanel
+          <>
+            {!selectedCommunity && (
+              <ExploreLeaderboard
+                posts={posts}
+                leaderboard={leaderboard}
+                onLoadSharedRoute={onLoadSharedRoute}
+                onSelectPost={onSelectPost}
+              />
+            )}
+            <CommunitiesPanel
             currentUser={currentUser}
             communities={communities}
             selectedCommunity={selectedCommunity}
@@ -370,6 +416,7 @@ export function FeedSidebar({
             onMessageUser={onMessageUser}
             onOpenAuth={onOpenAuth}
           />
+          </>
         ) : (
           <>
             {/* 300m Yakınlık Keşfi Kartı */}
