@@ -68,6 +68,7 @@ interface DynamicIstanbulMapProps {
   onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
   onLocateMe?: () => void;
+  onTrafficError?: () => void;
   layersFab?: React.ReactNode;
 }
 

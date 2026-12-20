@@ -16,9 +16,11 @@ import {
   Plus,
   Radar,
   Route as RouteIcon,
+  Star,
   Sun,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
 import { mockPosts } from "@/data/mockPosts";
 import { playRouteUpdateChime } from "@/lib/audioAlert";
@@ -1955,6 +1957,13 @@ export function AppShell() {
           onViewportCenterChange={handleViewportCenterChange}
           onResetViewRef={handleRegisterResetView}
           onLocateMe={handleUseCurrentLocation}
+          onTrafficError={() => {
+            setShowTraffic(false);
+            notify(
+              "info",
+              "Canlı trafik katmanı şu an kullanılamıyor; harita trafik olmadan gösteriliyor."
+            );
+          }}
           layersFab={
             <LayerControl
               compactFab
@@ -1996,6 +2005,7 @@ export function AppShell() {
             {/* Sol: TomTom Akıllı Arama Çubuğu */}
             <div className="pointer-events-auto min-w-0 flex-1 max-w-sm">
               <LocationSearch
+                railStations={railNetwork?.stations}
                 onSelectPlace={handleSelectNominatimPlace}
                 onError={(msg) => notify("error", msg)}
               />
@@ -2237,6 +2247,63 @@ export function AppShell() {
               onUseAsEventRoute={handleUseCustomRouteAsEvent}
               onShareRoute={handleShareRoute}
             />
+          </div>
+        )}
+
+        {/* Seçilen Arama Konumu Mini Bilgi Kartı */}
+        {searchedPlace && !routeMode && (
+          <div className="pointer-events-auto absolute bottom-20 left-3 right-16 z-[1040] mx-auto max-w-md rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-2xl backdrop-blur-xl sm:bottom-5 sm:left-4 sm:right-auto sm:mx-0 sm:w-[340px] dark:border-slate-800 dark:bg-slate-950/95">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                  {searchedPlace.name}
+                </p>
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {searchedPlace.displayName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSearchedPlace(null)}
+                aria-label="Bilgi kartını kapat"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleAddWaypointFromPlace(searchedPlace)}
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-teal-600 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-500 dark:bg-teal-500 dark:text-slate-950"
+              >
+                <RouteIcon className="h-3 w-3" />
+                <span>Rota Çiz</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleAddSavedPlace({
+                    label: searchedPlace.name,
+                    icon: "star",
+                    lat: searchedPlace.lat,
+                    lng: searchedPlace.lng,
+                  })
+                }
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+              >
+                <Star className="h-3 w-3" />
+                <span>Favorile</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddPostAtLocation(searchedPlace)}
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Anı Paylaş</span>
+              </button>
+            </div>
           </div>
         )}
 

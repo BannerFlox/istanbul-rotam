@@ -86,7 +86,72 @@ interface IstanbulMapProps {
   onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
   onLocateMe?: () => void;
+  onTrafficError?: () => void;
   layersFab?: React.ReactNode;
+}
+
+function TomTomTrafficLayer({
+  apiKey,
+  onTrafficError,
+}: {
+  apiKey: string;
+  onTrafficError?: () => void;
+}) {
+  const map = useMap();
+  const warnedRef = useRef(false);
+
+  useEffect(() => {
+    if (!apiKey) return;
+
+    const paneName = "trafficPane";
+    let pane = map.getPane(paneName);
+    if (!pane) {
+      pane = map.createPane(paneName);
+      pane.style.zIndex = "450";
+      pane.style.pointerEvents = "none";
+    }
+
+    const layer = L.tileLayer(getTomTomTrafficFlowUrl(apiKey), {
+      pane: paneName,
+      opacity: 0.9,
+      maxZoom: 19,
+      minZoom: 6,
+      updateWhenZooming: false,
+      updateWhenIdle: true,
+    });
+
+    const handleTileError = () => {
+      if (warnedRef.current) return;
+      warnedRef.current = true;
+      console.warn(
+        "TomTom canlı trafik katmanı yüklenemedi; katman güvenli biçimde gizlendi."
+      );
+      if (map.hasLayer(layer)) {
+        map.removeLayer(layer);
+      }
+      onTrafficError?.();
+    };
+
+    const handleZoomEnd = () => {
+      if (map.hasLayer(layer)) {
+        layer.redraw();
+      }
+    };
+
+    layer.on("tileerror", handleTileError);
+    layer.addTo(map);
+    map.on("zoomend", handleZoomEnd);
+
+    return () => {
+      layer.off("tileerror", handleTileError);
+      map.off("zoomend", handleZoomEnd);
+      if (map.hasLayer(layer)) {
+        map.removeLayer(layer);
+      }
+    };
+  }, [map, apiKey, onTrafficError]);
+
+  return null;
 }
 
 function createPinIcon(isActive: boolean): L.DivIcon {
@@ -374,6 +439,7 @@ export default function IstanbulMap({
   onViewportCenterChange,
   onResetViewRef,
   onLocateMe,
+  onTrafficError,
   layersFab,
 }: IstanbulMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({});
@@ -447,12 +513,9 @@ export default function IstanbulMap({
         />
 
         {showTraffic && tomtomKey && (
-          <TileLayer
-            key="tomtom-traffic-flow"
-            url={getTomTomTrafficFlowUrl(tomtomKey)}
-            opacity={0.85}
-            zIndex={20}
-            maxZoom={19}
+          <TomTomTrafficLayer
+            apiKey={tomtomKey}
+            onTrafficError={onTrafficError}
           />
         )}
 
