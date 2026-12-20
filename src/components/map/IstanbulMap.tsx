@@ -17,6 +17,7 @@ import {
 import {
   AlertCircle,
   Bus,
+  Crosshair,
   Heart,
   MapPin,
   Minus,
@@ -26,6 +27,11 @@ import {
   TrainFront,
   User,
 } from "lucide-react";
+import {
+  getTomTomApiKey,
+  getTomTomTileUrl,
+  getTomTomTrafficFlowUrl,
+} from "@/lib/tomtom";
 import {
   CustomRouteStep,
   EventLiveLocation,
@@ -37,6 +43,7 @@ import {
   RailNetworkData,
   RailNetworkStation,
   RouteWaypoint,
+  ThemeMode,
   TransitItinerary,
 } from "@/types";
 import { CalculatedRouteData } from "@/components/transit/RoutePlanner";
@@ -52,6 +59,8 @@ interface IstanbulMapProps {
   railNetwork: RailNetworkData | null;
   showRailNetwork: boolean;
   showConstructionLines: boolean;
+  showTraffic?: boolean;
+  theme?: ThemeMode;
   focusedLine: RailLine | null;
   focusLineTick: number;
   iettRoutes: IettRoute[];
@@ -76,6 +85,8 @@ interface IstanbulMapProps {
   onConstructionNotice: (name: string) => void;
   onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
+  onLocateMe?: () => void;
+  layersFab?: React.ReactNode;
 }
 
 function createPinIcon(isActive: boolean): L.DivIcon {
@@ -283,28 +294,48 @@ function MapController({
   return null;
 }
 
-function ZoomControlButtons() {
+function ZoomControlButtons({
+  onLocateMe,
+  layersFab,
+}: {
+  onLocateMe?: () => void;
+  layersFab?: React.ReactNode;
+}) {
   const map = useMap();
   return (
-    <div className="pointer-events-auto absolute bottom-32 right-3 z-[1025] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur-md sm:bottom-16 sm:right-4 dark:border-slate-800 dark:bg-slate-950/90">
-      <button
-        type="button"
-        onClick={() => map.zoomIn()}
-        aria-label="Yakınlaştır"
-        title="Yakınlaştır"
-        className="border-b border-slate-200 p-2 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
-      >
-        <Plus className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        onClick={() => map.zoomOut()}
-        aria-label="Uzaklaştır"
-        title="Uzaklaştır"
-        className="p-2 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
-      >
-        <Minus className="h-4 w-4" />
-      </button>
+    <div className="pointer-events-auto absolute bottom-20 right-3 z-[1045] flex flex-col items-end gap-2 sm:bottom-5 sm:right-4">
+      {layersFab}
+      {onLocateMe && (
+        <button
+          type="button"
+          onClick={onLocateMe}
+          aria-label="Konumuma git"
+          title="Konumuma Git"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-teal-600 shadow-xl backdrop-blur-md transition-all hover:bg-white active:scale-95 dark:border-slate-800 dark:bg-slate-950/90 dark:text-teal-400 dark:hover:bg-slate-900"
+        >
+          <Crosshair className="h-5 w-5" />
+        </button>
+      )}
+      <div className="flex flex-col overflow-hidden rounded-full border border-slate-200 bg-white/95 shadow-xl backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90">
+        <button
+          type="button"
+          onClick={() => map.zoomIn()}
+          aria-label="Yakınlaştır"
+          title="Yakınlaştır"
+          className="flex h-10 w-10 items-center justify-center border-b border-slate-200 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 active:scale-95 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => map.zoomOut()}
+          aria-label="Uzaklaştır"
+          title="Uzaklaştır"
+          className="flex h-10 w-10 items-center justify-center text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 active:scale-95 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
+        >
+          <Minus className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -316,6 +347,8 @@ export default function IstanbulMap({
   railNetwork,
   showRailNetwork,
   showConstructionLines,
+  showTraffic = false,
+  theme = "dark",
   focusedLine,
   focusLineTick,
   iettRoutes,
@@ -340,9 +373,20 @@ export default function IstanbulMap({
   onConstructionNotice,
   onViewportCenterChange,
   onResetViewRef,
+  onLocateMe,
+  layersFab,
 }: IstanbulMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({});
   const searchMarkerRef = useRef<L.Marker | null>(null);
+  const tomtomKey = getTomTomApiKey();
+  const baseTileUrl = tomtomKey
+    ? getTomTomTileUrl(tomtomKey, theme)
+    : theme === "dark"
+    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+    : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const baseAttribution = tomtomKey
+    ? '&copy; <a href="https://www.tomtom.com">TomTom</a>'
+    : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
   const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
   const defaultIcon = useMemo(() => createPinIcon(false), []);
@@ -396,9 +440,21 @@ export default function IstanbulMap({
         }`}
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıda bulunanlar'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          key={`base-${tomtomKey ? "tt" : "fb"}-${theme}`}
+          attribution={baseAttribution}
+          url={baseTileUrl}
+          maxZoom={19}
         />
+
+        {showTraffic && tomtomKey && (
+          <TileLayer
+            key="tomtom-traffic-flow"
+            url={getTomTomTrafficFlowUrl(tomtomKey)}
+            opacity={0.85}
+            zIndex={20}
+            maxZoom={19}
+          />
+        )}
 
         <MapController
           selectedPost={selectedPost}
@@ -421,7 +477,7 @@ export default function IstanbulMap({
           onResetViewRef={onResetViewRef}
         />
 
-        <ZoomControlButtons />
+        <ZoomControlButtons onLocateMe={onLocateMe} layersFab={layersFab} />
 
         {/* İETT Hat Güzergahları Katmanı */}
         {showIettRoutes &&

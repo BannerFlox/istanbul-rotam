@@ -29,8 +29,12 @@ export function formatTry(amount: number): string {
   }).format(amount)} ₺`;
 }
 
-export function TransitFarePanel() {
-  const [isOpen, setIsOpen] = useState(false);
+export function TransitFarePanel({
+  defaultOpen = false,
+}: {
+  defaultOpen?: boolean;
+} = {}) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [selectedCard, setSelectedCard] = useState<CardType>("tam");
   const [tripsPerDay, setTripsPerDay] = useState(2);
   const [daysPerWeek, setDaysPerWeek] = useState(5);

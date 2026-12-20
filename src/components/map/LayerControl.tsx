@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Activity,
   Bus,
   Construction,
   Layers,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 
 interface LayerControlProps {
+  showTraffic: boolean;
   showRailNetwork: boolean;
   showConstructionLines: boolean;
   showIettRoutes: boolean;
@@ -22,6 +24,9 @@ interface LayerControlProps {
   constructionLineCount: number;
   iettCount: number;
   iettFilterCode: string;
+  hasTomTomKey?: boolean;
+  compactFab?: boolean;
+  onToggleTraffic: () => void;
   onToggleRail: () => void;
   onToggleConstruction: () => void;
   onToggleIett: () => void;
@@ -29,6 +34,7 @@ interface LayerControlProps {
 }
 
 export function LayerControl({
+  showTraffic,
   showRailNetwork,
   showConstructionLines,
   showIettRoutes,
@@ -39,6 +45,9 @@ export function LayerControl({
   constructionLineCount,
   iettCount,
   iettFilterCode,
+  hasTomTomKey = false,
+  compactFab = false,
+  onToggleTraffic,
   onToggleRail,
   onToggleConstruction,
   onToggleIett,
@@ -47,6 +56,7 @@ export function LayerControl({
   const [isOpen, setIsOpen] = useState(false);
 
   const activeCount =
+    (showTraffic ? 1 : 0) +
     (showRailNetwork ? 1 : 0) +
     (showRailNetwork && showConstructionLines ? 1 : 0) +
     (showIettRoutes ? 1 : 0);
@@ -57,26 +67,46 @@ export function LayerControl({
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
-        className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-medium shadow-lg backdrop-blur-md transition-colors ${
-          activeCount > 0
-            ? "border-teal-500/60 bg-white/95 text-teal-700 dark:border-teal-400/60 dark:bg-slate-900/95 dark:text-teal-200"
-            : "border-slate-200 bg-white/90 text-slate-700 hover:border-slate-300 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:border-slate-700 dark:hover:bg-slate-900"
-        }`}
+        title="Harita ve Trafik Katmanları"
+        aria-label="Katmanlar"
+        className={
+          compactFab
+            ? `relative flex h-11 w-11 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-all active:scale-95 ${
+                activeCount > 0
+                  ? "border-teal-500/70 bg-white/95 text-teal-700 dark:border-teal-400/70 dark:bg-slate-900/95 dark:text-teal-300"
+                  : "border-slate-200 bg-white/95 text-slate-700 dark:border-slate-800 dark:bg-slate-950/90 dark:text-slate-200"
+              }`
+            : `inline-flex items-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-medium shadow-lg backdrop-blur-md transition-colors ${
+                activeCount > 0
+                  ? "border-teal-500/60 bg-white/95 text-teal-700 dark:border-teal-400/60 dark:bg-slate-900/95 dark:text-teal-200"
+                  : "border-slate-200 bg-white/90 text-slate-700 hover:border-slate-300 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:border-slate-700 dark:hover:bg-slate-900"
+              }`
+        }
       >
-        <Layers className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-        <span>Katmanlar</span>
+        <Layers className={compactFab ? "h-5 w-5" : "h-3.5 w-3.5 text-teal-600 dark:text-teal-400"} />
+        {!compactFab && <span>Katmanlar</span>}
         {activeCount > 0 && (
-          <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-teal-600 px-1 text-[10px] font-bold text-white dark:bg-teal-500 dark:text-slate-950">
+          <span
+            className={
+              compactFab
+                ? "absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-teal-600 px-1 text-[9px] font-bold text-white dark:bg-teal-500 dark:text-slate-950"
+                : "inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-teal-600 px-1 text-[10px] font-bold text-white dark:bg-teal-500 dark:text-slate-950"
+            }
+          >
             {activeCount}
           </span>
         )}
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-11 z-[1100] w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 text-slate-900 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95 dark:text-slate-100">
+        <div
+          className={`absolute right-0 z-[1100] w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 text-slate-900 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95 dark:text-slate-100 ${
+            compactFab ? "bottom-13" : "top-11"
+          }`}
+        >
           <div className="mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2 dark:border-slate-800/80">
             <span className="text-xs font-semibold text-slate-900 dark:text-white">
-              İBB Ulaşım Katmanları
+              Harita &amp; Ulaşım Katmanları
             </span>
             <button
               type="button"
@@ -89,6 +119,31 @@ export function LayerControl({
           </div>
 
           <div className="space-y-2.5">
+            {/* TomTom Canlı Trafik Katmanı */}
+            <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5 transition-colors hover:border-emerald-500/50 dark:bg-emerald-950/20">
+              <div className="flex items-start gap-2.5">
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                  <Activity className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Canlı Trafik Yoğunluğu
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {hasTomTomKey
+                      ? "TomTom anlık akış (yeşil / sarı / kırmızı)"
+                      : "TomTom API anahtarı gerekli"}
+                  </p>
+                </div>
+              </div>
+
+              <input
+                type="checkbox"
+                checked={showTraffic}
+                onChange={onToggleTraffic}
+                className="mt-1 h-4 w-4 accent-emerald-500"
+              />
+            </label>
             {/* Raylı Sistemler Ağ Haritası (Mevcut Hatlar) */}
             <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 transition-colors hover:border-slate-300 dark:border-slate-800/90 dark:bg-slate-900/60 dark:hover:border-slate-700">
               <div className="flex items-start gap-2.5">

@@ -32,7 +32,6 @@ import {
 } from "@/components/social/BadgesAndLeaderboard";
 import { CommunitiesPanel } from "@/components/social/CommunitiesPanel";
 import { SavedPlacesPanel } from "@/components/social/SavedPlacesBar";
-import { TransitFarePanel } from "@/components/transit/TransitFarePanel";
 
 export type FeedTab = "community" | "communities" | "diary";
 export type DiaryFilter = "all" | "public" | "private" | "review" | "route";
@@ -501,11 +500,6 @@ export function FeedSidebar({
             )}
           </>
         )}
-
-        {/* İstanbulkart Tarife Özeti */}
-        <div className="pt-2">
-          <TransitFarePanel />
-        </div>
       </div>
     </aside>
   );
