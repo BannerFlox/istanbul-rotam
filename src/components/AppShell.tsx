@@ -2439,6 +2439,7 @@ export function AppShell() {
             <div className="pointer-events-auto min-w-0 flex-1 max-w-sm">
               <LocationSearch
                 railStations={railNetwork?.stations}
+                savedPlaces={savedPlaces}
                 onSelectPlace={handleSelectNominatimPlace}
                 onError={(msg) => notify("error", msg)}
               />

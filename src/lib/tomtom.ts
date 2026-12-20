@@ -102,8 +102,8 @@ export async function searchTomTomFuzzy(
     countrySet: "TR",
     lat: "41.0082",
     lon: "28.9784",
-    radius: "50000",
-    limit: "6",
+    radius: "65000",
+    limit: "8",
     language: "tr-TR",
   });
 
