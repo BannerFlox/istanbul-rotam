@@ -442,7 +442,7 @@ export function LocationSearch({
     <div ref={wrapperRef} className="relative w-full max-w-xs sm:max-w-sm">
       <form
         onSubmit={handleSubmit}
-        className="flex items-center overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm backdrop-blur-md focus-within:border-[#0F2942] dark:border-slate-700/80 dark:bg-[#0B1220]/90 dark:focus-within:border-[#D97706]"
+        className="flex items-center overflow-hidden rounded-2xl border border-white/40 bg-white/85 shadow-lg backdrop-blur-md focus-within:border-[#0F2942] dark:border-slate-700/70 dark:bg-slate-900/80 dark:focus-within:border-[#D97706]"
       >
         <Search className="ml-3 h-4 w-4 shrink-0 text-[#0F2942] dark:text-[#D97706]" />
         <input

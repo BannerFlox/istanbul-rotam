@@ -114,10 +114,11 @@ export function PostCard({
           : "bg-white ring-1 ring-slate-900/5 shadow-sm hover:shadow-md hover:ring-[#0F2942]/20 dark:bg-[#0F172A]/85 dark:ring-white/10 dark:shadow-none dark:hover:bg-[#131E33]"
       }`}
     >
-      {/* Medya / Kapak Alanı (Tam Sığdır - Kırpma Yok) */}
+      {/* Medya / Kapak Alanı (Fotoğraf varsa tam sığdır, yoksa kompakt meta satırı) */}
       {(post.postType !== "route" || mediaUrls.length > 0) && (
         <div className="px-3 pt-3">
-          <div className="relative overflow-hidden rounded-xl bg-slate-900/5 dark:bg-slate-900/60">
+          {(hasVideo || !isEmptyOrDefaultImage) && (
+          <div className="relative mb-2.5 overflow-hidden rounded-xl bg-slate-900/5 dark:bg-slate-900/60">
             {hasVideo ? (
               <video
                 src={mediaUrls[mediaTypes.indexOf("video")]}
@@ -126,25 +127,6 @@ export function PostCard({
                 onClick={(e) => e.stopPropagation()}
                 className="max-h-[380px] w-full rounded-xl object-contain"
               />
-            ) : isEmptyOrDefaultImage ? (
-              <div className="flex h-36 w-full flex-col items-start justify-between rounded-xl bg-gradient-to-br from-[#0F2942] via-[#163B5C] to-[#1E3A5F] p-4 text-white">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[#D97706]" />
-                  <span className="h-2 w-2 rounded-full bg-[#f29cb5]" />
-                  <span className="h-2 w-2 rounded-full bg-[#16a34a]" />
-                  <span className="ml-1 text-[10px] font-semibold uppercase tracking-wider text-sky-200/90">
-                    {post.district}
-                  </span>
-                </div>
-                <div className="space-y-0.5">
-                  <p className="line-clamp-1 text-sm font-bold tracking-tight text-white">
-                    {post.title}
-                  </p>
-                  <p className="text-[11px] text-sky-200/80">
-                    İstanbul Rotam · Keşif Notu
-                  </p>
-                </div>
-              </div>
             ) : (
               <button
                 type="button"
@@ -186,9 +168,10 @@ export function PostCard({
               </span>
             ) : null}
           </div>
+          )}
 
-          {/* Fotoğraf Altı Meta Satırı (@kullanıcı, tarih, ilçe/rozet) */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          {/* Meta Satırı (@kullanıcı, tarih, ilçe/rozet) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"

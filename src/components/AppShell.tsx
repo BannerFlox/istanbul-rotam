@@ -13,16 +13,19 @@ import {
   Map as MapIcon,
   MessageSquare,
   Moon,
+  MoreHorizontal,
   Plus,
   Radar,
   Route as RouteIcon,
   Star,
   Sun,
+  TrainFront,
   UserCheck,
   Users,
   X,
 } from "lucide-react";
 import { mockPosts } from "@/data/mockPosts";
+import { CURATED_TRANSIT_LINES } from "@/data/customTransitCatalog";
 import { playRouteUpdateChime } from "@/lib/audioAlert";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
@@ -254,6 +257,44 @@ export function AppShell() {
   // Nominatim Konum Arama
   const [searchedPlace, setSearchedPlace] = useState<NominatimPlace | null>(null);
   const [searchTick, setSearchTick] = useState(0);
+  const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
+
+  const nearestStopInfo = useMemo(() => {
+    if (!searchedPlace) return null;
+    let best: { name: string; kindLabel: string; distM: number } | null = null;
+
+    if (railNetwork?.stations) {
+      for (const st of railNetwork.stations) {
+        if (st.status !== "active") continue;
+        const d = distanceMeters(searchedPlace.lat, searchedPlace.lng, st.lat, st.lng);
+        if (!best || d < best.distM) {
+          best = { name: st.name, kindLabel: "Metro/Raylı", distM: d };
+        }
+      }
+    }
+
+    for (const line of CURATED_TRANSIT_LINES) {
+      for (const st of line.stops) {
+        const d = distanceMeters(searchedPlace.lat, searchedPlace.lng, st.lat, st.lng);
+        if (!best || d < best.distM) {
+          best = {
+            name: `${st.name} (${line.code})`,
+            kindLabel: line.vehicle === "ferry" ? "Vapur" : "Otobüs",
+            distM: d,
+          };
+        }
+      }
+    }
+
+    if (!best) return null;
+    const distM = Math.round(best.distM);
+    const walkMin = Math.max(1, Math.round((distM * 1.2) / 78));
+    return {
+      ...best,
+      distText: distM >= 1000 ? `${(distM / 1000).toFixed(1)} km` : `${distM} m`,
+      walkMin,
+    };
+  }, [searchedPlace, railNetwork]);
 
   // Toast Bildirimleri
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -2445,7 +2486,7 @@ export function AppShell() {
               />
             </div>
 
-            {/* Orta/Sağ: Rota Oluştur, + Paylaş, Kompakt İkon Menüsü (Zil, DM, Tarife, Tema, Profil) */}
+            {/* Orta/Sağ: Rota Oluştur, + Paylaş, Bildirim, Araçlar, Profil */}
             <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
@@ -2459,10 +2500,10 @@ export function AppShell() {
                     );
                   }
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-2xl px-2.5 py-2 text-xs font-semibold shadow-md backdrop-blur-md transition-all active:scale-[0.98] sm:px-3.5 ${
+                className={`inline-flex items-center gap-1.5 rounded-2xl px-2.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-all active:scale-[0.98] sm:px-3.5 ${
                   routeMode
                     ? "bg-[#E11D48] text-white ring-1 ring-rose-400/50"
-                    : "bg-[#0F2942] text-white ring-1 ring-slate-900/10 hover:bg-[#173a5c] dark:bg-white dark:text-[#0F2942] dark:hover:bg-slate-100"
+                    : "bg-[#0F2942] text-white ring-1 ring-white/20 hover:bg-[#173a5c] dark:bg-white/95 dark:text-[#0F2942] dark:hover:bg-white"
                 }`}
               >
                 <RouteIcon className="h-3.5 w-3.5" />
@@ -2472,159 +2513,116 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={handleOpenNewPost}
-                className="inline-flex items-center gap-1 rounded-2xl bg-[#D97706] px-3 py-2 text-xs font-semibold text-white shadow-md ring-1 ring-amber-700/20 transition-all hover:bg-[#B45309] active:scale-[0.98]"
+                className="inline-flex items-center gap-1 rounded-2xl bg-[#D97706] px-3 py-2 text-xs font-semibold text-white shadow-lg ring-1 ring-amber-700/20 backdrop-blur-md transition-all hover:bg-[#B45309] active:scale-[0.98]"
               >
                 <Plus className="h-4 w-4 stroke-[2.5]" />
                 <span>Paylaş</span>
               </button>
 
-              {/* Kompakt İkon Menüsü */}
-              <div className="hidden items-center gap-1.5 sm:flex">
-                {currentUser && (
-                  <NotificationCenter
-                    notifications={notifications}
-                    onMarkAllRead={() => {
-                      void handleMarkAllNotificationsRead();
-                    }}
-                    onSelectNotification={(n) => {
-                      void handleSelectNotification(n);
-                    }}
-                  />
-                )}
+              {currentUser && (
+                <NotificationCenter
+                  notifications={notifications}
+                  onMarkAllRead={() => {
+                    void handleMarkAllNotificationsRead();
+                  }}
+                  onSelectNotification={(n) => {
+                    void handleSelectNotification(n);
+                  }}
+                />
+              )}
 
+              {/* Araçlar / Menü Açılır Butonu (DM, Tarife, Tema) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsToolsMenuOpen((prev) => !prev)}
+                  title="Araçlar ve Menü"
+                  aria-label="Araçlar menüsü"
+                  aria-expanded={isToolsMenuOpen}
+                  className="inline-flex h-9 items-center gap-1 rounded-2xl border border-white/40 bg-white/85 px-2.5 text-xs font-semibold text-[#0F2942] shadow-lg backdrop-blur-md transition-colors hover:bg-white dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-slate-100"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                  <span className="hidden md:inline">Araçlar</span>
+                </button>
+
+                {isToolsMenuOpen && (
+                  <div className="absolute right-0 top-11 z-[1150] w-52 overflow-hidden rounded-2xl border border-white/40 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl dark:border-slate-700/80 dark:bg-[#0B1220]/95">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        if (!currentUser) {
+                          notify("info", "Direkt mesajları açmak için giriş yapın.");
+                          setIsAuthModalOpen(true);
+                          return;
+                        }
+                        setDmRecipient(null);
+                        setIsDmOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800/80"
+                    >
+                      <MessageSquare className="h-4 w-4 text-[#0F2942] dark:text-sky-300" />
+                      <span>Mesajlar (DM)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        setIsFareModalOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800/80"
+                    >
+                      <CreditCard className="h-4 w-4 text-[#D97706]" />
+                      <span>Tarife &amp; Bütçe</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        handleToggleTheme();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800/80"
+                    >
+                      <Sun className="hidden h-4 w-4 text-amber-400 dark:inline" />
+                      <Moon className="inline h-4 w-4 text-[#0F2942] dark:hidden" />
+                      <span className="dark:hidden">Koyu Tema</span>
+                      <span className="hidden dark:inline">Açık Tema</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {currentUser ? (
                 <button
                   type="button"
                   onClick={() => {
-                    if (!currentUser) {
-                      notify("info", "Direkt mesajları açmak için giriş yapın.");
-                      setIsAuthModalOpen(true);
-                      return;
-                    }
-                    setDmRecipient(null);
-                    setIsDmOpen(true);
+                    handleFeedTabChange("diary");
+                    setIsSidebarOpen(true);
+                    setMobileMode("peek");
                   }}
-                  title="Direkt Mesajlar (DM)"
-                  aria-label="Mesajlar"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-white/95 text-[#0F2942] shadow-sm backdrop-blur-md transition-colors hover:border-[#0F2942]/30 hover:bg-white dark:border-slate-700/80 dark:bg-[#0B1220]/90 dark:text-slate-100"
+                  title={`Profilim (@${currentUser.username})`}
+                  aria-label="Profil"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-white/40 bg-white/85 text-[#0F2942] shadow-lg backdrop-blur-md transition-colors hover:bg-white dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-white"
                 >
-                  <MessageSquare className="h-4 w-4" />
+                  <UserCheck className="h-4 w-4" />
                 </button>
-
+              ) : (
                 <button
                   type="button"
-                  onClick={() => setIsFareModalOpen(true)}
-                  title="Tarife & Bütçe Hesaplayıcı"
-                  aria-label="Tarife ve bütçe hesaplayıcı"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-white/95 text-[#D97706] shadow-sm backdrop-blur-md transition-colors hover:border-[#D97706]/50 hover:bg-white dark:border-slate-700/80 dark:bg-[#0B1220]/90 dark:text-amber-400"
+                  onClick={() => setIsAuthModalOpen(true)}
+                  title="Giriş Yap / Kayıt Ol"
+                  aria-label="Giriş yap"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-white/40 bg-white/85 text-[#0F2942] shadow-lg backdrop-blur-md transition-colors hover:bg-white dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-slate-100"
                 >
-                  <CreditCard className="h-4 w-4" />
+                  <LogIn className="h-4 w-4" />
                 </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleTheme}
-                  title="Koyu / Açık Tema Değiştir"
-                  aria-label="Tema değiştir"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-white/95 text-[#0F2942] shadow-sm backdrop-blur-md transition-colors hover:border-[#0F2942]/30 hover:bg-white dark:border-slate-700/80 dark:bg-[#0B1220]/90 dark:text-amber-300"
-                >
-                  <Sun className="hidden h-4 w-4 text-amber-400 dark:inline" />
-                  <Moon className="inline h-4 w-4 text-[#0F2942] dark:hidden" />
-                </button>
-
-                {currentUser ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleFeedTabChange("diary");
-                      setIsSidebarOpen(true);
-                    }}
-                    title={`Profilim (@${currentUser.username})`}
-                    aria-label="Profil"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-white/95 text-[#0F2942] shadow-sm backdrop-blur-md transition-colors hover:border-[#0F2942]/40 dark:border-slate-700/80 dark:bg-[#0B1220]/90 dark:text-white"
-                  >
-                    <UserCheck className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsAuthModalOpen(true)}
-                    title="Giriş Yap / Kayıt Ol"
-                    aria-label="Giriş yap"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-white/95 text-slate-700 shadow-lg backdrop-blur-md hover:border-teal-500/60 dark:border-slate-800/90 dark:bg-slate-950/90 dark:text-slate-200"
-                  >
-                    <LogIn className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
-          {/* Mobil İkincil Kompakt İkon Satırı (Zil, DM, Tarife, Tema, Profil) */}
-          <div className="pointer-events-auto flex items-center justify-end gap-1.5 sm:hidden">
-            {currentUser && (
-              <NotificationCenter
-                notifications={notifications}
-                onMarkAllRead={() => {
-                  void handleMarkAllNotificationsRead();
-                }}
-                onSelectNotification={(n) => {
-                  void handleSelectNotification(n);
-                }}
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                if (!currentUser) {
-                  setIsAuthModalOpen(true);
-                  return;
-                }
-                setDmRecipient(null);
-                setIsDmOpen(true);
-              }}
-              aria-label="Mesajlar"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-indigo-700 shadow-md dark:border-slate-800 dark:bg-slate-950/90 dark:text-indigo-300"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsFareModalOpen(true)}
-              aria-label="Tarife"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-amber-600 shadow-md dark:border-slate-800 dark:bg-slate-950/90 dark:text-amber-300"
-            >
-              <CreditCard className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label="Tema"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md dark:border-slate-800 dark:bg-slate-950/90 dark:text-slate-200"
-            >
-              <Sun className="hidden h-3.5 w-3.5 text-amber-400 dark:inline" />
-              <Moon className="inline h-3.5 w-3.5 text-slate-700 dark:hidden" />
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                currentUser
-                  ? (handleFeedTabChange("diary"), setMobileMode("peek"))
-                  : setIsAuthModalOpen(true)
-              }
-              aria-label="Profil"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-teal-700 shadow-md dark:border-slate-800 dark:bg-slate-950/90 dark:text-teal-300"
-            >
-              {currentUser ? (
-                <UserCheck className="h-3.5 w-3.5" />
-              ) : (
-                <LogIn className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
-
-          {/* Harita Üstü 300m Yakınlık Keşfi Rozeti */}
+          {/* Harita Üstü 300m Yakınlık Keşfi Rozeti (Tek, Zarif Cam Hap) */}
           {nearbyCount > 0 && feedTab === "community" && (
-            <div className="pointer-events-auto self-start rounded-full border border-emerald-500/40 bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 shadow-lg backdrop-blur-md dark:bg-slate-950/90 dark:text-emerald-300">
+            <div className="pointer-events-auto self-start rounded-full border border-white/40 bg-white/85 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 shadow-lg backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-emerald-300">
               <span className="inline-flex items-center gap-1.5">
                 <Radar className="h-3.5 w-3.5 text-emerald-500" />
                 <span>
@@ -2695,13 +2693,13 @@ export function AppShell() {
 
         {/* Seçilen Arama Konumu Mini Bilgi Kartı */}
         {searchedPlace && !routeMode && (
-          <div className="pointer-events-auto absolute bottom-20 left-3 right-16 z-[1040] mx-auto max-w-md rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-2xl backdrop-blur-xl sm:bottom-5 sm:left-4 sm:right-auto sm:mx-0 sm:w-[340px] dark:border-slate-800 dark:bg-slate-950/95">
+          <div className="pointer-events-auto absolute bottom-20 left-3 right-16 z-[1040] mx-auto max-w-md rounded-2xl border border-white/40 bg-white/85 p-3.5 shadow-lg backdrop-blur-md sm:bottom-5 sm:left-4 sm:right-auto sm:mx-0 sm:w-[350px] dark:border-slate-700/70 dark:bg-slate-900/80">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                <p className="truncate text-sm font-bold text-[#0F2942] dark:text-white">
                   {searchedPlace.name}
                 </p>
-                <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-600 dark:text-slate-300">
                   {searchedPlace.displayName}
                 </p>
               </div>
@@ -2709,16 +2707,29 @@ export function AppShell() {
                 type="button"
                 onClick={() => setSearchedPlace(null)}
                 aria-label="Bilgi kartını kapat"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {nearestStopInfo && (
+              <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-[#0F2942]/8 px-2.5 py-1.5 text-[11px] text-[#0F2942] dark:bg-white/10 dark:text-sky-200">
+                <TrainFront className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
+                <span className="truncate">
+                  En yakın durak: <strong>{nearestStopInfo.name}</strong>
+                </span>
+                <span className="ml-auto shrink-0 font-mono text-[10px] font-semibold">
+                  {nearestStopInfo.distText} · ~{nearestStopInfo.walkMin} dk
+                </span>
+              </div>
+            )}
+
             <div className="mt-2.5 grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => handleAddWaypointFromPlace(searchedPlace)}
-                className="inline-flex items-center justify-center gap-1 rounded-xl bg-teal-600 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-500 dark:bg-teal-500 dark:text-slate-950"
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0F2942] px-2 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#173a5c]"
               >
                 <RouteIcon className="h-3 w-3" />
                 <span>Rota Çiz</span>
@@ -2733,7 +2744,7 @@ export function AppShell() {
                     lng: searchedPlace.lng,
                   })
                 }
-                className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D97706]/40 bg-[#D97706]/10 px-2 py-1.5 text-[11px] font-semibold text-[#B45309] hover:bg-[#D97706]/20 dark:text-amber-300"
               >
                 <Star className="h-3 w-3" />
                 <span>Favorile</span>
@@ -2741,7 +2752,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => handleAddPostAtLocation(searchedPlace)}
-                className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-300/80 bg-white/80 px-2 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100"
               >
                 <Plus className="h-3 w-3" />
                 <span>Anı Paylaş</span>

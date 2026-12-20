@@ -8,7 +8,6 @@ import {
   LogIn,
   LogOut,
   MapPin,
-  Radar,
   Search,
   Sparkles,
   UserCheck,
@@ -179,8 +178,6 @@ export function FeedSidebar({
       }
     }
   }, [selectedPostId, lastSelectionSource]);
-
-  const nearbyPosts = posts.filter((p) => nearbyDistanceMap.has(p.id));
 
   return (
     <aside className="flex h-full flex-col bg-[#F5F7FA] text-slate-900 dark:bg-[#0B1220] dark:text-slate-100">
@@ -429,33 +426,6 @@ export function FeedSidebar({
           </>
         ) : (
           <>
-            {/* 300m Yakınlık Keşfi Kartı */}
-            {nearbyPosts.length > 0 && feedTab === "community" && (
-              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs">
-                <div className="mb-1.5 flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-300">
-                  <Radar className="h-4 w-4" />
-                  <span>
-                    Yakınında (300m içinde) {nearbyPosts.length} açık anı var!
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {nearbyPosts.slice(0, 4).map((np) => (
-                    <button
-                      key={`near-${np.id}`}
-                      type="button"
-                      onClick={() => onSelectPost(np.id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-50 dark:bg-slate-900 dark:text-emerald-200 dark:hover:bg-slate-800"
-                    >
-                      <span>{np.title}</span>
-                      <span className="font-mono text-[10px] opacity-75">
-                        ({Math.round(nearbyDistanceMap.get(np.id) ?? 0)}m)
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {isLoading ? (
               <div className="space-y-3.5" aria-label="Gönderiler yükleniyor">
                 {[1, 2, 3].map((idx) => (
