@@ -18,11 +18,8 @@ import {
   CURATED_TRANSIT_LINES,
   ISTANBUL_TRANSFER_HUBS,
 } from "@/data/customTransitCatalog";
-import {
-  getTomTomApiKey,
-  PlaceCategoryKind,
-  searchTomTomFuzzy,
-} from "@/lib/tomtom";
+import { normalizeTr } from "@/lib/searchNormalize";
+import { PlaceCategoryKind } from "@/lib/tomtom";
 import { distanceMeters } from "@/lib/transitRouter";
 import { RailNetworkStation, SavedPlace } from "@/types";
 
@@ -34,6 +31,22 @@ export interface NominatimPlace {
   lng: number;
   kind?: PlaceCategoryKind;
   badge?: "Durak" | "Hat" | "Kayıtlı" | "TomTom" | "OSM";
+  sourceLabel?: "Yerel" | "TomTom" | "OSM";
+}
+
+interface ApiSearchResponse {
+  results?: Array<{
+    placeId: string;
+    name: string;
+    displayName: string;
+    lat: number;
+    lng: number;
+    kind?: PlaceCategoryKind;
+    source: "local" | "tomtom" | "osm";
+    sourceLabel: "Yerel" | "TomTom" | "OSM";
+    detailTag?: "Durak" | "Hat" | "Semt";
+  }>;
+  sources?: { local: number; tomtom: number; osm: number };
 }
 
 const RECENT_STORAGE_KEY = "istanbul-rotam-recent-searches";
@@ -76,20 +89,17 @@ function PlaceKindIcon({
   }
 }
 
-function BadgePill({ badge }: { badge?: NominatimPlace["badge"] }) {
-  if (!badge) return null;
+function SourceTag({ label }: { label?: NominatimPlace["sourceLabel"] }) {
+  if (!label) return null;
   const cls =
-    badge === "Kayıtlı"
-      ? "bg-[#D97706]/15 text-[#B45309] dark:text-amber-300"
-      : badge === "Durak"
+    label === "Yerel"
       ? "bg-[#0F2942]/10 text-[#0F2942] dark:bg-sky-500/20 dark:text-sky-200"
-      : badge === "Hat"
-      ? "bg-[#E11D48]/15 text-[#BE123C] dark:text-rose-300"
-      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
-
+      : label === "TomTom"
+      ? "bg-[#E11D48]/12 text-[#BE123C] dark:bg-rose-500/20 dark:text-rose-200"
+      : "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200";
   return (
-    <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${cls}`}>
-      {badge}
+    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${cls}`}>
+      {label}
     </span>
   );
 }
@@ -108,9 +118,7 @@ function readRecents(): NominatimPlace[] {
 
 function saveRecent(place: NominatimPlace): NominatimPlace[] {
   const existing = readRecents().filter(
-    (p) =>
-      p.name.toLocaleLowerCase("tr-TR") !==
-      place.name.toLocaleLowerCase("tr-TR")
+    (p) => normalizeTr(p.name) !== normalizeTr(place.name)
   );
   const next = [place, ...existing].slice(0, 6);
   try {
@@ -124,10 +132,9 @@ function saveRecent(place: NominatimPlace): NominatimPlace[] {
 function deduplicatePlaces(items: NominatimPlace[]): NominatimPlace[] {
   const unique: NominatimPlace[] = [];
   for (const item of items) {
-    const normName = item.name.trim().toLocaleLowerCase("tr-TR");
+    const normName = normalizeTr(item.name);
     const isDuplicate = unique.some((u) => {
-      const uName = u.name.trim().toLocaleLowerCase("tr-TR");
-      if (uName === normName) return true;
+      if (normalizeTr(u.name) === normName) return true;
       return distanceMeters(u.lat, u.lng, item.lat, item.lng) <= 80;
     });
     if (!isDuplicate) {
@@ -137,18 +144,17 @@ function deduplicatePlaces(items: NominatimPlace[]): NominatimPlace[] {
   return unique;
 }
 
-function searchLocalCatalog(
+function searchClientLocal(
   query: string,
   railStations?: RailNetworkStation[],
   savedPlaces?: SavedPlace[]
 ): NominatimPlace[] {
-  const q = query.trim().toLocaleLowerCase("tr-TR");
+  const q = normalizeTr(query);
   const hits: NominatimPlace[] = [];
 
-  // 1) Kayıtlı yerler (saved_places)
   if (savedPlaces && savedPlaces.length > 0) {
     for (const sp of savedPlaces) {
-      if (sp.label.toLocaleLowerCase("tr-TR").includes(q)) {
+      if (normalizeTr(sp.label).includes(q)) {
         hits.push({
           placeId: `saved-${sp.id}`,
           name: sp.label,
@@ -157,15 +163,15 @@ function searchLocalCatalog(
           lng: sp.lng,
           kind: "address",
           badge: "Kayıtlı",
+          sourceLabel: "Yerel",
         });
       }
     }
   }
 
-  // 2) Raylı sistem durakları
   if (railStations && railStations.length > 0) {
     for (const st of railStations) {
-      if (st.name.toLocaleLowerCase("tr-TR").includes(q)) {
+      if (normalizeTr(st.name).includes(q)) {
         hits.push({
           placeId: `rail-${st.id}`,
           name: st.name,
@@ -176,17 +182,15 @@ function searchLocalCatalog(
           lng: st.lng,
           kind: "metro",
           badge: "Durak",
+          sourceLabel: "Yerel",
         });
       }
       if (hits.length >= 6) break;
     }
   }
 
-  // 3) İETT / Vapur kürasyonlu hat kodları ve durakları
   for (const line of CURATED_TRANSIT_LINES) {
-    const codeMatch = line.code.toLocaleLowerCase("tr-TR").includes(q);
-    const nameMatch = line.name.toLocaleLowerCase("tr-TR").includes(q);
-    if (codeMatch || nameMatch) {
+    if (normalizeTr(line.code).includes(q) || normalizeTr(line.name).includes(q)) {
       const mid = line.stops[Math.floor(line.stops.length / 2)] ?? line.stops[0];
       if (mid) {
         hits.push({
@@ -197,11 +201,12 @@ function searchLocalCatalog(
           lng: mid.lng,
           kind: line.vehicle === "ferry" ? "address" : "bus",
           badge: "Hat",
+          sourceLabel: "Yerel",
         });
       }
     }
     for (const stop of line.stops) {
-      if (stop.name.toLocaleLowerCase("tr-TR").includes(q)) {
+      if (normalizeTr(stop.name).includes(q)) {
         hits.push({
           placeId: `curstop-${line.code}-${stop.name}`,
           name: stop.name,
@@ -210,6 +215,7 @@ function searchLocalCatalog(
           lng: stop.lng,
           kind: "bus",
           badge: "Durak",
+          sourceLabel: "Yerel",
         });
       }
       if (hits.length >= 10) break;
@@ -217,10 +223,9 @@ function searchLocalCatalog(
     if (hits.length >= 10) break;
   }
 
-  // 4) Sık aranan İstanbul noktaları / aktarma merkezleri
   for (const [hubKey, coords] of Object.entries(ISTANBUL_TRANSFER_HUBS)) {
     if (hits.length >= 12) break;
-    if (hubKey.includes(q)) {
+    if (normalizeTr(hubKey).includes(q)) {
       const title = hubKey
         .split(" ")
         .map((w) => w.charAt(0).toLocaleUpperCase("tr-TR") + w.slice(1))
@@ -231,52 +236,14 @@ function searchLocalCatalog(
         displayName: "İstanbul · Semt / Ulaşım Noktası",
         lat: coords[0],
         lng: coords[1],
-        kind: hubKey.includes("metro") ? "metro" : "address",
+        kind: normalizeTr(hubKey).includes("metro") ? "metro" : "address",
         badge: "Durak",
+        sourceLabel: "Yerel",
       });
     }
   }
 
   return deduplicatePlaces(hits).slice(0, 6);
-}
-
-async function searchOsmNominatim(
-  query: string,
-  signal?: AbortSignal
-): Promise<NominatimPlace[]> {
-  try {
-    const params = new URLSearchParams({
-      format: "json",
-      q: query,
-      viewbox: "28.0,41.4,29.9,40.8",
-      bounded: "1",
-      countrycodes: "tr",
-      limit: "6",
-      "accept-language": "tr",
-    });
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?${params.toString()}`,
-      { signal }
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as Array<{
-      place_id: number;
-      display_name: string;
-      lat: string;
-      lon: string;
-    }>;
-    return data.map((item) => ({
-      placeId: `osm-${item.place_id}`,
-      name: item.display_name.split(",")[0]?.trim() || query,
-      displayName: item.display_name,
-      lat: Number(item.lat),
-      lng: Number(item.lon),
-      kind: "address",
-      badge: "OSM",
-    }));
-  } catch {
-    return [];
-  }
 }
 
 interface LocationSearchProps {
@@ -294,6 +261,11 @@ export function LocationSearch({
 }: LocationSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<NominatimPlace[]>([]);
+  const [sourceStats, setSourceStats] = useState<{
+    local: number;
+    tomtom: number;
+    osm: number;
+  } | null>(null);
   const [recents, setRecents] = useState<NominatimPlace[]>(() =>
     typeof window !== "undefined" ? readRecents() : []
   );
@@ -321,7 +293,7 @@ export function LocationSearch({
     };
   }, []);
 
-  const runHybridSearch = async (trimmed: string, notifyEmpty: boolean) => {
+  const runServerSearch = async (trimmed: string, notifyEmpty: boolean) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -329,59 +301,64 @@ export function LocationSearch({
     setIsSearching(true);
     setShowDropdown(true);
 
-    // 1) Yerel katalog hemen hesaplanır ve gösterilir
-    const localHits = searchLocalCatalog(trimmed, railStations, savedPlaces);
-    if (localHits.length > 0) {
-      setResults(localHits);
+    // Önce yerel eşleşmeyi anında göster (Türkçe normalizasyonlu)
+    const clientLocal = searchClientLocal(trimmed, railStations, savedPlaces);
+    if (clientLocal.length > 0) {
+      setResults(clientLocal);
       setActiveIndex(0);
     }
 
     try {
-      // 2) TomTom Search API
-      const tomtomKey = getTomTomApiKey();
-      let tomtomHits: NominatimPlace[] = [];
-      if (tomtomKey) {
-        try {
-          const raw = await searchTomTomFuzzy(
-            trimmed,
-            tomtomKey,
-            controller.signal
-          );
-          tomtomHits = raw.map((item) => ({
-            ...item,
-            badge: "TomTom" as const,
-          }));
-        } catch {
-          tomtomHits = [];
-        }
+      const res = await fetch(
+        `/api/search?q=${encodeURIComponent(trimmed)}`,
+        { signal: controller.signal }
+      );
+      if (!res.ok) {
+        console.warn(`[LocationSearch] /api/search HTTP ${res.status}`);
+        setResults(clientLocal);
+        return;
       }
 
+      const data = (await res.json()) as ApiSearchResponse;
       if (controller.signal.aborted) return;
 
-      // 3) TomTom'dan 4'ten az sonuç geldiyse OSM/Nominatim yedek çağrısı
-      let osmHits: NominatimPlace[] = [];
-      if (tomtomHits.length < 4) {
-        osmHits = await searchOsmNominatim(trimmed, controller.signal);
-      }
+      const serverHits: NominatimPlace[] = (data.results ?? []).map((item) => ({
+        placeId: item.placeId,
+        name: item.name,
+        displayName: item.displayName,
+        lat: item.lat,
+        lng: item.lng,
+        kind: item.kind,
+        badge:
+          item.source === "tomtom"
+            ? "TomTom"
+            : item.source === "osm"
+            ? "OSM"
+            : item.detailTag === "Hat"
+            ? "Hat"
+            : "Durak",
+        sourceLabel: item.sourceLabel,
+      }));
 
-      if (controller.signal.aborted) return;
-
+      const savedHits = clientLocal.filter((x) => x.badge === "Kayıtlı");
       const merged = deduplicatePlaces([
-        ...localHits,
-        ...tomtomHits,
-        ...osmHits,
-      ]).slice(0, 10);
+        ...savedHits,
+        ...serverHits,
+        ...clientLocal,
+      ]).slice(0, 15);
 
       setResults(merged);
+      setSourceStats(data.sources ?? null);
       setActiveIndex(merged.length > 0 ? 0 : -1);
 
       if (notifyEmpty && merged.length === 0) {
         onError(`"${trimmed}" için İstanbul'da sonuç bulunamadı.`);
       }
-    } catch {
+    } catch (err) {
       if (controller.signal.aborted) return;
-      setResults(localHits);
-      setActiveIndex(localHits.length > 0 ? 0 : -1);
+      console.warn("[LocationSearch] Arama isteği başarısız:", err);
+      setResults(clientLocal);
+      setActiveIndex(clientLocal.length > 0 ? 0 : -1);
     } finally {
       if (!controller.signal.aborted) {
         setIsSearching(false);
@@ -389,7 +366,6 @@ export function LocationSearch({
     }
   };
 
-  // 250ms debounce
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
@@ -398,7 +374,7 @@ export function LocationSearch({
     }
 
     const timer = window.setTimeout(() => {
-      void runHybridSearch(trimmed, false);
+      void runServerSearch(trimmed, false);
     }, 250);
 
     return () => window.clearTimeout(timer);
@@ -423,8 +399,9 @@ export function LocationSearch({
       lng: sp.lng,
       kind: "address" as const,
       badge: "Kayıtlı" as const,
+      sourceLabel: "Yerel" as const,
     })),
-  ]).slice(0, 6);
+  ]).slice(0, 8);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const list = query.trim().length < 2 ? emptyQuickItems : results;
@@ -456,7 +433,7 @@ export function LocationSearch({
       handleChoose(results[activeIndex]);
       return;
     }
-    void runHybridSearch(trimmed, true);
+    void runServerSearch(trimmed, true);
   };
 
   const isQueryEmpty = query.trim().length < 2;
@@ -478,6 +455,7 @@ export function LocationSearch({
             setActiveIndex(-1);
             if (val.trim().length < 2) {
               setResults([]);
+              setSourceStats(null);
             }
           }}
           onFocus={() => setShowDropdown(true)}
@@ -495,6 +473,7 @@ export function LocationSearch({
             onClick={() => {
               setQuery("");
               setResults([]);
+              setSourceStats(null);
               setActiveIndex(-1);
               setShowDropdown(true);
             }}
@@ -510,7 +489,6 @@ export function LocationSearch({
         <div className="absolute left-0 right-0 top-11 z-[1150] overflow-hidden rounded-2xl border border-slate-200 bg-white/98 shadow-2xl backdrop-blur-xl dark:border-slate-700/80 dark:bg-[#0B1220]/98">
           {isQueryEmpty ? (
             <div className="space-y-2.5 p-2.5">
-              {/* Hızlı Kategori Çipleri */}
               <div>
                 <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Hızlı Ara
@@ -522,7 +500,7 @@ export function LocationSearch({
                       type="button"
                       onClick={() => {
                         setQuery(chip.query);
-                        void runHybridSearch(chip.query, false);
+                        void runServerSearch(chip.query, false);
                       }}
                       className="inline-flex items-center gap-1 rounded-full bg-[#F5F7FA] px-2.5 py-1 text-[11px] font-medium text-slate-700 ring-1 ring-slate-900/5 transition-colors hover:bg-[#0F2942] hover:text-white dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10 dark:hover:bg-[#D97706] dark:hover:text-white"
                     >
@@ -533,7 +511,6 @@ export function LocationSearch({
                 </div>
               </div>
 
-              {/* Son Aramalar & Favori / Kayıtlı Yerler */}
               {emptyQuickItems.length > 0 && (
                 <div>
                   <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -564,7 +541,7 @@ export function LocationSearch({
                               {place.displayName}
                             </p>
                           </div>
-                          <BadgePill badge={place.badge} />
+                          <SourceTag label={place.sourceLabel ?? "Yerel"} />
                         </button>
                       </li>
                     ))}
@@ -574,11 +551,16 @@ export function LocationSearch({
             </div>
           ) : results.length > 0 ? (
             <>
-              <div className="flex items-center justify-between border-b border-slate-100 px-3 py-1 text-[10px] text-slate-400 dark:border-slate-800/70">
-                <span>Hibrit Arama (Yerel + TomTom + OSM)</span>
-                <span>{results.length} öneri</span>
+              <div className="flex items-center justify-between border-b border-slate-100 px-3 py-1.5 text-[10px] text-slate-500 dark:border-slate-800/70 dark:text-slate-400">
+                <span>
+                  {results.length} sonuç
+                  {sourceStats
+                    ? ` (Y:${sourceStats.local} · T:${sourceStats.tomtom} · O:${sourceStats.osm})`
+                    : ""}
+                </span>
+                <span className="font-mono text-[9px] uppercase">/api/search</span>
               </div>
-              <ul className="max-h-64 overflow-y-auto p-1.5">
+              <ul className="max-h-80 overflow-y-auto p-1.5">
                 {results.map((place, idx) => (
                   <li key={`${place.placeId}-${idx}`}>
                     <button
@@ -598,7 +580,7 @@ export function LocationSearch({
                           <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                             {place.name}
                           </p>
-                          <BadgePill badge={place.badge} />
+                          <SourceTag label={place.sourceLabel} />
                         </div>
                         <p className="line-clamp-1 text-[10px] text-slate-500 dark:text-slate-400">
                           {place.displayName}
