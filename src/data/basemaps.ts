@@ -24,11 +24,11 @@ export const BASEMAP_STORAGE_KEY = "istanbul-rotam-basemap";
 export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "voyager",
-    label: "Voyager",
-    shortDesc: "Varsayılan · Ferah",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    label: "Standart",
+    shortDesc: "Varsayılan · TomTom / OSM",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
     previewBg: "linear-gradient(135deg, #f1efe9 0%, #c8e3f5 55%, #d6ead7 100%)",
     previewAccent: "#0F2942",
@@ -37,10 +37,10 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "dark",
     label: "Koyu (Gece)",
-    shortDesc: "Gece sürüşü",
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    shortDesc: "TomTom Basic Night",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      '&copy; <a href="https://www.tomtom.com">TomTom</a>',
     maxZoom: 19,
     previewBg: "linear-gradient(135deg, #0b1220 0%, #16243a 60%, #1e293b 100%)",
     previewAccent: "#D97706",

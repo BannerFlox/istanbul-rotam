@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import {
   getTomTomApiKey,
+  getTomTomTileUrl,
   getTomTomTrafficFlowUrl,
   TrafficIncident,
 } from "@/lib/tomtom";
@@ -559,6 +560,20 @@ export default function IstanbulMap({
   const tomtomKey = getTomTomApiKey();
   const activeBasemap = useMemo(() => getBasemapById(basemapId), [basemapId]);
   const [failedTileWarnedId, setFailedTileWarnedId] = useState<string | null>(null);
+  const [useOsmFallback, setUseOsmFallback] = useState(false);
+
+  const isTomTomBase =
+    Boolean(tomtomKey) &&
+    !useOsmFallback &&
+    (activeBasemap.id === "voyager" || activeBasemap.id === "dark");
+
+  const resolvedTileUrl = isTomTomBase
+    ? getTomTomTileUrl(tomtomKey, activeBasemap.id === "dark" ? "dark" : "light")
+    : activeBasemap.url;
+
+  const resolvedAttribution = isTomTomBase
+    ? '&copy; <a href="https://www.tomtom.com">TomTom</a>'
+    : activeBasemap.attribution;
 
   const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
   const defaultIcon = useMemo(() => createPinIcon(false), []);
@@ -613,9 +628,9 @@ export default function IstanbulMap({
         }`}
       >
         <TileLayer
-          key={`base-${activeBasemap.id}`}
-          attribution={activeBasemap.attribution}
-          url={activeBasemap.url}
+          key={`base-${activeBasemap.id}-${isTomTomBase ? "tt" : "osm"}`}
+          attribution={resolvedAttribution}
+          url={resolvedTileUrl}
           maxZoom={activeBasemap.maxZoom}
           zIndex={1}
           eventHandlers={{
@@ -625,6 +640,9 @@ export default function IstanbulMap({
               console.warn(
                 `Altlık harita (${activeBasemap.label}) yüklenirken karo hatası oluştu.`
               );
+              if (isTomTomBase) {
+                setUseOsmFallback(true);
+              }
             },
           }}
         />
