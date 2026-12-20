@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { AlertTriangle, Compass, X } from "lucide-react";
 import { getTomTomApiKey, TrafficIncident } from "@/lib/tomtom";
+import { BasemapId } from "@/data/basemaps";
 import {
   CustomRouteStep,
   EventLiveLocation,
@@ -42,6 +43,7 @@ interface DynamicIstanbulMapProps {
   showRailNetwork: boolean;
   showConstructionLines: boolean;
   showTraffic: boolean;
+  basemapId: BasemapId;
   showTrafficIncidents: boolean;
   trafficIncidents: TrafficIncident[];
   userLocation: { lat: number; lng: number; accuracy: number } | null;

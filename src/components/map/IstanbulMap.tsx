@@ -32,10 +32,10 @@ import {
 } from "lucide-react";
 import {
   getTomTomApiKey,
-  getTomTomTileUrl,
   getTomTomTrafficFlowUrl,
   TrafficIncident,
 } from "@/lib/tomtom";
+import { BasemapId, getBasemapById } from "@/data/basemaps";
 import {
   CustomRouteStep,
   EventLiveLocation,
@@ -64,6 +64,7 @@ interface IstanbulMapProps {
   showRailNetwork: boolean;
   showConstructionLines: boolean;
   showTraffic?: boolean;
+  basemapId?: BasemapId;
   showTrafficIncidents?: boolean;
   trafficIncidents?: TrafficIncident[];
   userLocation?: { lat: number; lng: number; accuracy: number } | null;
@@ -514,6 +515,7 @@ export default function IstanbulMap({
   showRailNetwork,
   showConstructionLines,
   showTraffic = false,
+  basemapId = "voyager",
   showTrafficIncidents = false,
   trafficIncidents = [],
   userLocation = null,
@@ -554,19 +556,9 @@ export default function IstanbulMap({
 }: IstanbulMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({});
   const searchMarkerRef = useRef<L.Marker | null>(null);
-  const baseTileWarnedRef = useRef(false);
-  const [useFallbackBase, setUseFallbackBase] = useState(false);
-
   const tomtomKey = getTomTomApiKey();
-  const usingTomTom = Boolean(tomtomKey) && !useFallbackBase;
-  const baseTileUrl = usingTomTom
-    ? getTomTomTileUrl(tomtomKey, theme)
-    : theme === "dark"
-    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-    : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-  const baseAttribution = usingTomTom
-    ? '&copy; <a href="https://www.tomtom.com">TomTom</a>'
-    : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  const activeBasemap = useMemo(() => getBasemapById(basemapId), [basemapId]);
+  const [failedTileWarnedId, setFailedTileWarnedId] = useState<string | null>(null);
 
   const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
   const defaultIcon = useMemo(() => createPinIcon(false), []);
@@ -621,21 +613,31 @@ export default function IstanbulMap({
         }`}
       >
         <TileLayer
-          key={`base-${usingTomTom ? "tt" : "fb"}-${theme}`}
-          attribution={baseAttribution}
-          url={baseTileUrl}
-          maxZoom={19}
+          key={`base-${activeBasemap.id}`}
+          attribution={activeBasemap.attribution}
+          url={activeBasemap.url}
+          maxZoom={activeBasemap.maxZoom}
+          zIndex={1}
           eventHandlers={{
             tileerror: () => {
-              if (!usingTomTom || baseTileWarnedRef.current) return;
-              baseTileWarnedRef.current = true;
+              if (failedTileWarnedId === activeBasemap.id) return;
+              setFailedTileWarnedId(activeBasemap.id);
               console.warn(
-                "TomTom harita karoları yüklenemedi; güvenli yedek haritaya geçildi."
+                `Altlık harita (${activeBasemap.label}) yüklenirken karo hatası oluştu.`
               );
-              setUseFallbackBase(true);
             },
           }}
         />
+
+        {activeBasemap.overlayUrl && (
+          <TileLayer
+            key={`overlay-${activeBasemap.id}`}
+            url={activeBasemap.overlayUrl}
+            maxZoom={activeBasemap.maxZoom}
+            zIndex={2}
+            opacity={0.95}
+          />
+        )}
 
         <UserLocationFollower
           userLocation={userLocation}

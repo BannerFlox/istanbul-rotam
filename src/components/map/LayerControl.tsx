@@ -5,15 +5,40 @@ import {
   Activity,
   AlertTriangle,
   Bus,
+  Check,
   Construction,
+  Globe,
   Layers,
   Loader2,
+  Map as MapIcon,
+  Mountain,
+  Moon,
   Search,
   TrainFront,
   X,
 } from "lucide-react";
+import { BASEMAP_OPTIONS, BasemapId } from "@/data/basemaps";
+
+function BasemapMiniIcon({ id }: { id: BasemapId }) {
+  switch (id) {
+    case "dark":
+      return <Moon className="h-3 w-3 text-white drop-shadow" />;
+    case "satellite":
+      return <Globe className="h-3 w-3 text-white drop-shadow" />;
+    case "hybrid":
+      return <MapIcon className="h-3 w-3 text-amber-200 drop-shadow" />;
+    case "topo":
+      return <Mountain className="h-3 w-3 text-emerald-950/90" />;
+    case "transit":
+      return <TrainFront className="h-3 w-3 text-[#E11D48]" />;
+    default:
+      return <MapIcon className="h-3 w-3 text-[#0F2942]" />;
+  }
+}
 
 interface LayerControlProps {
+  basemapId: BasemapId;
+  onBasemapChange: (id: BasemapId) => void;
   showTraffic: boolean;
   showTrafficIncidents: boolean;
   incidentCount?: number;
@@ -38,6 +63,8 @@ interface LayerControlProps {
 }
 
 export function LayerControl({
+  basemapId,
+  onBasemapChange,
   showTraffic,
   showTrafficIncidents,
   incidentCount = 0,
@@ -127,6 +154,45 @@ export function LayerControl({
           </div>
 
           <div className="space-y-2.5">
+            {/* API Anahtarsız Altlık Harita Seçici */}
+            <div>
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Altlık Harita Stili
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {BASEMAP_OPTIONS.map((bm) => {
+                  const isSelected = bm.id === basemapId;
+                  return (
+                    <button
+                      key={bm.id}
+                      type="button"
+                      onClick={() => onBasemapChange(bm.id)}
+                      className={`group flex flex-col overflow-hidden rounded-xl border text-left transition-all ${
+                        isSelected
+                          ? "border-[#0F2942] ring-1 ring-[#0F2942]/30 dark:border-[#D97706] dark:ring-[#D97706]/40"
+                          : "border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700"
+                      }`}
+                    >
+                      <div
+                        className="relative flex h-9 w-full items-center justify-center"
+                        style={{ background: bm.previewBg }}
+                      >
+                        <BasemapMiniIcon id={bm.id} />
+                        {isSelected && (
+                          <span className="absolute right-1 top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0F2942] text-white dark:bg-[#D97706]">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
+                      <span className="truncate bg-white px-1.5 py-1 text-[10px] font-semibold text-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                        {bm.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* TomTom Canlı Trafik Katmanı */}
             <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5 transition-colors hover:border-emerald-500/50 dark:bg-emerald-950/20">
               <div className="flex items-start gap-2.5">

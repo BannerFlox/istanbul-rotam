@@ -53,6 +53,7 @@ import {
   findMultiModalAlternatives,
 } from "@/lib/multimodalRouter";
 import { ThematicRouteCollection } from "@/data/thematicCollections";
+import { BASEMAP_STORAGE_KEY, BasemapId, getBasemapById } from "@/data/basemaps";
 import {
   addSavedPlace,
   buildExplorerLeaderboard,
@@ -287,6 +288,30 @@ export function AppShell() {
     return "dark";
   });
   const [showTraffic, setShowTraffic] = useState(false);
+  const [basemapId, setBasemapId] = useState<BasemapId>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem(BASEMAP_STORAGE_KEY);
+        if (stored) return getBasemapById(stored).id;
+      } catch {
+        // yoksay
+      }
+    }
+    return "voyager";
+  });
+  const handleBasemapChange = useCallback(
+    (nextId: BasemapId) => {
+      setBasemapId(nextId);
+      try {
+        localStorage.setItem(BASEMAP_STORAGE_KEY, nextId);
+      } catch {
+        // yoksay
+      }
+      const bm = getBasemapById(nextId);
+      notify("info", `Harita stili değiştirildi: ${bm.label}`);
+    },
+    [notify]
+  );
   const [showTrafficIncidents, setShowTrafficIncidents] = useState(false);
   const [trafficIncidents, setTrafficIncidents] = useState<TrafficIncident[]>([]);
   const [userLocation, setUserLocation] = useState<{
@@ -2292,6 +2317,7 @@ export function AppShell() {
           showRailNetwork={showRailNetwork}
           showConstructionLines={showConstructionLines}
           showTraffic={showTraffic}
+          basemapId={basemapId}
           showTrafficIncidents={showTrafficIncidents}
           trafficIncidents={trafficIncidents}
           userLocation={userLocation}
@@ -2367,6 +2393,8 @@ export function AppShell() {
           layersFab={
             <LayerControl
               compactFab
+              basemapId={basemapId}
+              onBasemapChange={handleBasemapChange}
               hasTomTomKey={hasTomTomKey}
               showTraffic={showTraffic}
               showTrafficIncidents={showTrafficIncidents}
