@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Clock,
   Heart,
   Lock,
   MapPin,
+  Maximize2,
   MessageCircle,
   Navigation,
   Radar,
   Route,
   Star,
   TrainFront,
+  X,
 } from "lucide-react";
 import { AuthUserProfile, PlacePost, SharedRouteData } from "@/types";
 import { formatTry } from "@/components/transit/TransitFarePanel";
@@ -58,6 +60,16 @@ export function PostCard({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [showComments, setShowComments] = useState(false);
   const [showDmPrompt, setShowDmPrompt] = useState(false);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxUrl(null);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [lightboxUrl]);
 
   const imgSrc =
     !post.imageUrl || failedUrl === post.imageUrl
@@ -99,69 +111,70 @@ export function PostCard({
           : "border-slate-200 bg-white shadow-sm hover:border-slate-300 hover:shadow-md dark:border-slate-800/90 dark:bg-slate-900/55 dark:shadow-none dark:hover:border-slate-700 dark:hover:bg-slate-900/85"
       }`}
     >
-      {/* Medya / Kapak Alanı (Rota gönderisi değilse veya medya varsa göster) */}
+      {/* Medya / Kapak Alanı (Tam Sığdır - Kırpma Yok) */}
       {(post.postType !== "route" || mediaUrls.length > 0) && (
-        <div className="relative h-40 w-full overflow-hidden bg-slate-200 dark:bg-slate-950">
-          {hasVideo ? (
-            <video
-              src={mediaUrls[mediaTypes.indexOf("video")]}
-              controls
-              playsInline
-              onClick={(e) => e.stopPropagation()}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={imgSrc}
-              alt={post.title}
-              onError={() => setFailedUrl(post.imageUrl)}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            />
-          )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
-
-          {/* Sol Üst: İlçe & Görünürlük Rozeti */}
-          <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/80 px-2.5 py-1 text-xs font-medium text-teal-300 backdrop-blur-md">
-              <MapPin className="h-3.5 w-3.5 text-teal-400" />
-              <span>{post.district}</span>
-            </span>
-
-            {post.visibility === "private" && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2 py-1 text-[10px] font-bold text-slate-950">
-                <Lock className="h-3 w-3" />
-                Özel Günlük
-              </span>
+        <div className="px-3 pt-3">
+          <div className="relative overflow-hidden rounded-xl bg-slate-900/5 dark:bg-slate-900/60">
+            {hasVideo ? (
+              <video
+                src={mediaUrls[mediaTypes.indexOf("video")]}
+                controls
+                playsInline
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[380px] w-full rounded-xl object-contain"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxUrl(imgSrc);
+                }}
+                aria-label="Fotoğrafı tam ekran görüntüle"
+                className="group/img relative block w-full cursor-zoom-in focus:outline-none"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imgSrc}
+                  alt={post.title}
+                  onError={() => setFailedUrl(post.imageUrl)}
+                  className="max-h-[380px] w-full rounded-xl object-contain"
+                />
+                <span className="pointer-events-none absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/65 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/img:opacity-100">
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </span>
+              </button>
             )}
-          </div>
 
-          {/* Sağ Üst: Yakınlık veya Odak Rozeti */}
-          <div className="absolute right-3 top-3 flex items-center gap-1.5">
-            {typeof nearbyDistanceMeters === "number" && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2 py-1 text-[10px] font-bold text-slate-950 shadow-sm">
-                <Radar className="h-3 w-3" />
-                {Math.round(nearbyDistanceMeters)} m
-              </span>
-            )}
-            {isSelected && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/95 px-2.5 py-1 text-[11px] font-semibold text-slate-950 shadow-sm">
-                <Navigation className="h-3 w-3" />
+            {/* Fotoğraf üzerinde en fazla 1 küçük köşe rozeti */}
+            {isSelected ? (
+              <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-teal-500/95 px-2 py-0.5 text-[10px] font-semibold text-slate-950 shadow-sm">
+                <Navigation className="h-2.5 w-2.5" />
                 Odaklandı
               </span>
-            )}
+            ) : typeof nearbyDistanceMeters === "number" ? (
+              <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2 py-0.5 text-[10px] font-bold text-slate-950 shadow-sm">
+                <Radar className="h-2.5 w-2.5" />
+                {Math.round(nearbyDistanceMeters)} m
+              </span>
+            ) : post.visibility === "private" ? (
+              <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-amber-500/95 px-2 py-0.5 text-[10px] font-bold text-slate-950 shadow-sm">
+                <Lock className="h-2.5 w-2.5" />
+                Özel
+              </span>
+            ) : null}
           </div>
 
-          {/* Kullanıcı ve zaman */}
-          <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs text-slate-200">
-            <div className="flex items-center gap-1.5">
+          {/* Fotoğraf Altı Meta Satırı (@kullanıcı, tarih, ilçe/rozet) */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   setShowDmPrompt((prev) => !prev);
                 }}
-                className="font-medium text-white hover:text-teal-300 hover:underline"
+                className="font-semibold text-slate-900 hover:text-teal-600 hover:underline dark:text-slate-100 dark:hover:text-teal-300"
               >
                 @{post.username}
               </button>
@@ -178,8 +191,12 @@ export function PostCard({
                   Mesaj Gönder
                 </button>
               )}
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-500/10 px-2 py-0.5 text-[10px] font-medium text-teal-700 dark:text-teal-300">
+                <MapPin className="h-2.5 w-2.5" />
+                {post.district}
+              </span>
             </div>
-            <span className="pointer-events-none text-slate-300">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
               {post.createdAt}
             </span>
           </div>
@@ -207,7 +224,8 @@ export function PostCard({
                 key={`${url}-${idx}`}
                 src={url}
                 alt={`${post.title} medya ${idx + 1}`}
-                className="h-14 w-20 shrink-0 rounded-lg object-cover"
+                onClick={() => setLightboxUrl(url)}
+                className="h-14 w-20 shrink-0 cursor-zoom-in rounded-lg bg-slate-900/10 object-contain"
               />
             )
           )}
@@ -423,6 +441,39 @@ export function PostCard({
           />
         )}
       </div>
+
+      {/* Tam Ekran Lightbox Modalı */}
+      {lightboxUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={post.title}
+          onClick={(e) => {
+            e.stopPropagation();
+            setLightboxUrl(null);
+          }}
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLightboxUrl(null);
+            }}
+            aria-label="Görseli kapat"
+            className="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-slate-900/80 text-white hover:bg-slate-800"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxUrl}
+            alt={post.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] max-w-[94vw] rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </article>
   );
 }
