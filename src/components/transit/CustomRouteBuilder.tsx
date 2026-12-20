@@ -87,6 +87,7 @@ interface CustomRouteBuilderProps {
   iettRoutes: IettRoute[];
   isLoadingIett: boolean;
   cardType: CardType;
+  showTraffic?: boolean;
   steps: CustomRouteStep[];
   alternatives: SavedRouteAlternative[];
   onStepsChange: (steps: CustomRouteStep[]) => void;
@@ -106,6 +107,7 @@ export function CustomRouteBuilder({
   iettRoutes,
   isLoadingIett,
   cardType,
+  showTraffic = false,
   steps,
   alternatives,
   onStepsChange,
@@ -729,6 +731,11 @@ export function CustomRouteBuilder({
                     {step.isCustomLine && (
                       <span className="rounded bg-amber-500/15 px-1 py-0.2 font-semibold text-amber-700 dark:text-amber-300">
                         Özel Hat
+                      </span>
+                    )}
+                    {showTraffic && (step.vehicle === "bus" || step.vehicle === "metrobus") && (
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold text-rose-700 dark:text-rose-300">
+                        Trafik Yavaşlaması Riski
                       </span>
                     )}
                     <span className="font-mono font-semibold text-amber-600 dark:text-amber-300">

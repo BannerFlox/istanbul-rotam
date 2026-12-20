@@ -144,3 +144,119 @@ export async function searchTomTomFuzzy(
     };
   });
 }
+
+export interface TrafficIncident {
+  id: string;
+  title: string;
+  description: string;
+  lat: number;
+  lng: number;
+  severity: "low" | "medium" | "high";
+  roadLabel?: string;
+}
+
+let incidentsWarnedOnce = false;
+
+export async function fetchTomTomTrafficIncidents(
+  apiKey: string,
+  signal?: AbortSignal
+): Promise<TrafficIncident[]> {
+  if (!apiKey) return [];
+
+  try {
+    const params = new URLSearchParams({
+      key: apiKey,
+      bbox: "28.60,40.85,29.45,41.22",
+      language: "tr-TR",
+      timeValidityFilter: "present",
+    });
+
+    const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?${params.toString()}`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) {
+      if (!incidentsWarnedOnce) {
+        incidentsWarnedOnce = true;
+        console.warn(
+          `TomTom trafik olayları alınamadı (HTTP ${res.status}); olay katmanı güvenli biçimde gizlendi.`
+        );
+      }
+      return [];
+    }
+
+    const json = (await res.json()) as {
+      incidents?: Array<{
+        geometry?: { type?: string; coordinates?: unknown };
+        properties?: {
+          id?: string;
+          iconCategory?: number;
+          magnitudeOfDelay?: number;
+          events?: Array<{ description?: string }>;
+          from?: string;
+          to?: string;
+        };
+      }>;
+    };
+
+    const items = json.incidents ?? [];
+    const results: TrafficIncident[] = [];
+
+    for (let i = 0; i < Math.min(items.length, 40); i++) {
+      const inc = items[i];
+      const coords = inc.geometry?.coordinates;
+      let lng: number | null = null;
+      let lat: number | null = null;
+
+      if (inc.geometry?.type === "Point" && Array.isArray(coords) && coords.length >= 2) {
+        lng = Number(coords[0]);
+        lat = Number(coords[1]);
+      } else if (
+        inc.geometry?.type === "LineString" &&
+        Array.isArray(coords) &&
+        Array.isArray(coords[0])
+      ) {
+        const mid = coords[Math.floor(coords.length / 2)] as number[];
+        if (mid && mid.length >= 2) {
+          lng = Number(mid[0]);
+          lat = Number(mid[1]);
+        }
+      }
+
+      if (lat === null || lng === null || Number.isNaN(lat) || Number.isNaN(lng)) {
+        continue;
+      }
+
+      const props = inc.properties ?? {};
+      const mag = props.magnitudeOfDelay ?? 1;
+      const severity: TrafficIncident["severity"] =
+        mag >= 3 ? "high" : mag === 2 ? "medium" : "low";
+      const eventText =
+        props.events?.[0]?.description ||
+        (severity === "high"
+          ? "Yüksek gecikme / yol olayı"
+          : severity === "medium"
+          ? "Orta düzey trafik olayı"
+          : "Trafik uyarısı");
+      const roadLabel = [props.from, props.to].filter(Boolean).join(" → ");
+
+      results.push({
+        id: props.id || `inc-${i}`,
+        title: eventText,
+        description: roadLabel || "İstanbul trafik akış olayı",
+        lat,
+        lng,
+        severity,
+        roadLabel: roadLabel || undefined,
+      });
+    }
+
+    return results;
+  } catch {
+    if (!incidentsWarnedOnce) {
+      incidentsWarnedOnce = true;
+      console.warn(
+        "TomTom trafik olayları servisine erişilemedi; katman güvenli biçimde gizlendi."
+      );
+    }
+    return [];
+  }
+}

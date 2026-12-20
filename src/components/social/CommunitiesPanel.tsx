@@ -471,25 +471,49 @@ export function CommunitiesPanel({
                           )}
                         </div>
 
-                        {/* Canlı Katılımcılar */}
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        {/* Canlı Katılımcılar & Konvoy ETA Özeti */}
+                        <div className="space-y-1 text-[10px]">
                           <span className="font-semibold text-slate-600 dark:text-slate-300">
-                            Canlı Konumlar ({liveLocations.length}):
+                            Canlı Konumlar &amp; Bitişe ETA ({liveLocations.length}):
                           </span>
                           {liveLocations.length === 0 ? (
-                            <span className="text-slate-500">
+                            <p className="text-slate-500">
                               Henüz konum paylaşan yok
-                            </span>
+                            </p>
                           ) : (
-                            liveLocations.map((loc) => (
-                              <span
-                                key={loc.userId}
-                                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-800 dark:text-emerald-300"
-                              >
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                @{loc.username}
-                              </span>
-                            ))
+                            <div className="flex flex-wrap gap-1.5">
+                              {liveLocations.map((loc) => {
+                                const finish =
+                                  ev.routeData.waypoints[
+                                    ev.routeData.waypoints.length - 1
+                                  ];
+                                let etaText = "";
+                                if (finish) {
+                                  const dLat = ((finish.lat - loc.lat) * Math.PI) / 180;
+                                  const dLng = ((finish.lng - loc.lng) * Math.PI) / 180;
+                                  const a =
+                                    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                                    Math.cos((loc.lat * Math.PI) / 180) *
+                                      Math.cos((finish.lat * Math.PI) / 180) *
+                                      Math.sin(dLng / 2) *
+                                      Math.sin(dLng / 2);
+                                  const km =
+                                    6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                                  const mins = Math.max(1, Math.round((km / 4.8) * 60));
+                                  etaText = ` · ~${mins} dk (${km.toFixed(1)} km)`;
+                                }
+                                return (
+                                  <span
+                                    key={loc.userId}
+                                    className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-800 dark:text-emerald-300"
+                                  >
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                    @{loc.username}
+                                    <span className="font-mono opacity-80">{etaText}</span>
+                                  </span>
+                                );
+                              })}
+                            </div>
                           )}
                         </div>
                       </div>

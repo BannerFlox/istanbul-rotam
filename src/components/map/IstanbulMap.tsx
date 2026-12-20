@@ -1,9 +1,10 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { Fragment, useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import {
+  Circle,
   CircleMarker,
   MapContainer,
   Marker,
@@ -16,6 +17,7 @@ import {
 } from "react-leaflet";
 import {
   AlertCircle,
+  AlertTriangle,
   Bus,
   Crosshair,
   Heart,
@@ -31,6 +33,7 @@ import {
   getTomTomApiKey,
   getTomTomTileUrl,
   getTomTomTrafficFlowUrl,
+  TrafficIncident,
 } from "@/lib/tomtom";
 import {
   CustomRouteStep,
@@ -60,6 +63,11 @@ interface IstanbulMapProps {
   showRailNetwork: boolean;
   showConstructionLines: boolean;
   showTraffic?: boolean;
+  showTrafficIncidents?: boolean;
+  trafficIncidents?: TrafficIncident[];
+  userLocation?: { lat: number; lng: number; accuracy: number } | null;
+  isTrackingUser?: boolean;
+  userFollowTick?: number;
   theme?: ThemeMode;
   focusedLine: RailLine | null;
   focusLineTick: number;
@@ -87,7 +95,42 @@ interface IstanbulMapProps {
   onResetViewRef?: (resetFn: () => void) => void;
   onLocateMe?: () => void;
   onTrafficError?: () => void;
+  onAddPostAtIncident?: (inc: TrafficIncident) => void;
+  onRouteFromUserLocation?: () => void;
   layersFab?: React.ReactNode;
+}
+
+function createUserGpsIcon(): L.DivIcon {
+  return L.divIcon({
+    className: "istanbul-user-gps-pin",
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;width:24px;height:24px;">
+      <span style="position:absolute;width:24px;height:24px;border-radius:9999px;background:rgba(59,130,246,0.35);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></span>
+      <span style="position:relative;width:13px;height:13px;border-radius:9999px;background:#2563eb;border:2.5px solid #ffffff;box-shadow:0 2px 10px rgba(37,99,235,0.65);"></span>
+    </div>`,
+  });
+}
+
+function UserLocationFollower({
+  userLocation,
+  userFollowTick,
+}: {
+  userLocation: { lat: number; lng: number; accuracy: number } | null;
+  userFollowTick: number;
+}) {
+  const map = useMap();
+  const lastTickRef = useRef(0);
+
+  useEffect(() => {
+    if (!userLocation || userFollowTick <= 0 || userFollowTick === lastTickRef.current) {
+      return;
+    }
+    lastTickRef.current = userFollowTick;
+    map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 1.0 });
+  }, [map, userLocation, userFollowTick]);
+
+  return null;
 }
 
 function TomTomTrafficLayer({
@@ -361,9 +404,11 @@ function MapController({
 
 function ZoomControlButtons({
   onLocateMe,
+  isTrackingUser = false,
   layersFab,
 }: {
   onLocateMe?: () => void;
+  isTrackingUser?: boolean;
   layersFab?: React.ReactNode;
 }) {
   const map = useMap();
@@ -374,9 +419,13 @@ function ZoomControlButtons({
         <button
           type="button"
           onClick={onLocateMe}
-          aria-label="Konumuma git"
-          title="Konumuma Git"
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-teal-600 shadow-xl backdrop-blur-md transition-all hover:bg-white active:scale-95 dark:border-slate-800 dark:bg-slate-950/90 dark:text-teal-400 dark:hover:bg-slate-900"
+          aria-label={isTrackingUser ? "Canlı konum takibini kapat" : "Konumuma git"}
+          title={isTrackingUser ? "Takibi Kapat" : "Konumuma Git"}
+          className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-all active:scale-95 ${
+            isTrackingUser
+              ? "border-blue-500 bg-blue-600 text-white hover:bg-blue-500"
+              : "border-slate-200 bg-white/95 text-teal-600 hover:bg-white dark:border-slate-800 dark:bg-slate-950/90 dark:text-teal-400 dark:hover:bg-slate-900"
+          }`}
         >
           <Crosshair className="h-5 w-5" />
         </button>
@@ -413,6 +462,11 @@ export default function IstanbulMap({
   showRailNetwork,
   showConstructionLines,
   showTraffic = false,
+  showTrafficIncidents = false,
+  trafficIncidents = [],
+  userLocation = null,
+  isTrackingUser = false,
+  userFollowTick = 0,
   theme = "dark",
   focusedLine,
   focusLineTick,
@@ -440,17 +494,23 @@ export default function IstanbulMap({
   onResetViewRef,
   onLocateMe,
   onTrafficError,
+  onAddPostAtIncident,
+  onRouteFromUserLocation,
   layersFab,
 }: IstanbulMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({});
   const searchMarkerRef = useRef<L.Marker | null>(null);
+  const baseTileWarnedRef = useRef(false);
+  const [useFallbackBase, setUseFallbackBase] = useState(false);
+
   const tomtomKey = getTomTomApiKey();
-  const baseTileUrl = tomtomKey
+  const usingTomTom = Boolean(tomtomKey) && !useFallbackBase;
+  const baseTileUrl = usingTomTom
     ? getTomTomTileUrl(tomtomKey, theme)
     : theme === "dark"
     ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
     : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-  const baseAttribution = tomtomKey
+  const baseAttribution = usingTomTom
     ? '&copy; <a href="https://www.tomtom.com">TomTom</a>'
     : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
@@ -458,6 +518,7 @@ export default function IstanbulMap({
   const defaultIcon = useMemo(() => createPinIcon(false), []);
   const activeIcon = useMemo(() => createPinIcon(true), []);
   const searchIcon = useMemo(() => createSearchIcon(), []);
+  const userGpsIcon = useMemo(() => createUserGpsIcon(), []);
 
   const selectedPost = useMemo(
     () => posts.find((post) => post.id === selectedPostId) ?? null,
@@ -506,11 +567,115 @@ export default function IstanbulMap({
         }`}
       >
         <TileLayer
-          key={`base-${tomtomKey ? "tt" : "fb"}-${theme}`}
+          key={`base-${usingTomTom ? "tt" : "fb"}-${theme}`}
           attribution={baseAttribution}
           url={baseTileUrl}
           maxZoom={19}
+          eventHandlers={{
+            tileerror: () => {
+              if (!usingTomTom || baseTileWarnedRef.current) return;
+              baseTileWarnedRef.current = true;
+              console.warn(
+                "TomTom harita karoları yüklenemedi; güvenli yedek haritaya geçildi."
+              );
+              setUseFallbackBase(true);
+            },
+          }}
         />
+
+        <UserLocationFollower
+          userLocation={userLocation}
+          userFollowTick={userFollowTick}
+        />
+
+        {userLocation && (
+          <>
+            <Circle
+              center={[userLocation.lat, userLocation.lng]}
+              radius={Math.min(Math.max(userLocation.accuracy, 15), 250)}
+              pathOptions={{
+                color: "#2563eb",
+                weight: 1.5,
+                fillColor: "#3b82f6",
+                fillOpacity: 0.16,
+              }}
+            />
+            <Marker
+              position={[userLocation.lat, userLocation.lng]}
+              icon={userGpsIcon}
+              zIndexOffset={1350}
+            >
+              <Popup className="istanbul-dark-popup" maxWidth={220}>
+                <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
+                  <p className="font-bold text-blue-600 dark:text-blue-400">
+                    Canlı Konumunuz
+                  </p>
+                  <p className="font-mono text-[10px] text-slate-500">
+                    ±{Math.round(userLocation.accuracy)}m hassasiyet
+                  </p>
+                  {onRouteFromUserLocation && (
+                    <button
+                      type="button"
+                      onClick={onRouteFromUserLocation}
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-500"
+                    >
+                      <RouteIcon className="h-3 w-3" />
+                      Buradan Rota Çiz
+                    </button>
+                  )}
+                </div>
+              </Popup>
+            </Marker>
+          </>
+        )}
+
+        {showTrafficIncidents &&
+          trafficIncidents.map((inc) => {
+            const color =
+              inc.severity === "high"
+                ? "#ef4444"
+                : inc.severity === "medium"
+                ? "#f59e0b"
+                : "#eab308";
+            return (
+              <CircleMarker
+                key={`tt-inc-${inc.id}`}
+                center={[inc.lat, inc.lng]}
+                radius={7}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 2,
+                  fillColor: color,
+                  fillOpacity: 0.95,
+                }}
+              >
+                <Popup className="istanbul-dark-popup" maxWidth={240}>
+                  <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
+                    <div className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      <AlertTriangle className="h-3 w-3" />
+                      Trafik Olayı
+                    </div>
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      {inc.title}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {inc.description}
+                    </p>
+                    {onAddPostAtIncident && (
+                      <button
+                        type="button"
+                        onClick={() => onAddPostAtIncident(inc)}
+                        className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-lg bg-teal-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-teal-500"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Anı / Yorum Ekle
+                      </button>
+                    )}
+                  </div>
+                </Popup>
+              </CircleMarker>
+            );
+          })}
 
         {showTraffic && tomtomKey && (
           <TomTomTrafficLayer
@@ -540,7 +705,11 @@ export default function IstanbulMap({
           onResetViewRef={onResetViewRef}
         />
 
-        <ZoomControlButtons onLocateMe={onLocateMe} layersFab={layersFab} />
+        <ZoomControlButtons
+          onLocateMe={onLocateMe}
+          isTrackingUser={isTrackingUser}
+          layersFab={layersFab}
+        />
 
         {/* İETT Hat Güzergahları Katmanı */}
         {showIettRoutes &&

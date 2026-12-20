@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   Bus,
   Construction,
   Layers,
@@ -14,6 +15,8 @@ import {
 
 interface LayerControlProps {
   showTraffic: boolean;
+  showTrafficIncidents: boolean;
+  incidentCount?: number;
   showRailNetwork: boolean;
   showConstructionLines: boolean;
   showIettRoutes: boolean;
@@ -27,6 +30,7 @@ interface LayerControlProps {
   hasTomTomKey?: boolean;
   compactFab?: boolean;
   onToggleTraffic: () => void;
+  onToggleTrafficIncidents: () => void;
   onToggleRail: () => void;
   onToggleConstruction: () => void;
   onToggleIett: () => void;
@@ -35,6 +39,8 @@ interface LayerControlProps {
 
 export function LayerControl({
   showTraffic,
+  showTrafficIncidents,
+  incidentCount = 0,
   showRailNetwork,
   showConstructionLines,
   showIettRoutes,
@@ -48,6 +54,7 @@ export function LayerControl({
   hasTomTomKey = false,
   compactFab = false,
   onToggleTraffic,
+  onToggleTrafficIncidents,
   onToggleRail,
   onToggleConstruction,
   onToggleIett,
@@ -57,6 +64,7 @@ export function LayerControl({
 
   const activeCount =
     (showTraffic ? 1 : 0) +
+    (showTrafficIncidents ? 1 : 0) +
     (showRailNetwork ? 1 : 0) +
     (showRailNetwork && showConstructionLines ? 1 : 0) +
     (showIettRoutes ? 1 : 0);
@@ -142,6 +150,32 @@ export function LayerControl({
                 checked={showTraffic}
                 onChange={onToggleTraffic}
                 className="mt-1 h-4 w-4 accent-emerald-500"
+              />
+            </label>
+
+            {/* TomTom Trafik Olayları (Incidents) */}
+            <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5 transition-colors hover:border-amber-500/50 dark:bg-amber-950/20">
+              <div className="flex items-start gap-2.5">
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                  <AlertTriangle className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Trafik Olayları (Incidents)
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {showTrafficIncidents && incidentCount > 0
+                      ? `${incidentCount} aktif yol olayı`
+                      : "Kaza, çalışma ve kapanışlar"}
+                  </p>
+                </div>
+              </div>
+
+              <input
+                type="checkbox"
+                checked={showTrafficIncidents}
+                onChange={onToggleTrafficIncidents}
+                className="mt-1 h-4 w-4 accent-amber-500"
               />
             </label>
             {/* Raylı Sistemler Ağ Haritası (Mevcut Hatlar) */}

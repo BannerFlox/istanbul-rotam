@@ -42,6 +42,7 @@ import {
   TransitVehicle,
 } from "@/types";
 import { CustomRouteBuilder } from "./CustomRouteBuilder";
+import { StatusSignalsPanel } from "./StatusSignalsPanel";
 import { formatTry } from "./TransitFarePanel";
 
 const fares = faresData as TransitFaresConfig;
@@ -261,8 +262,11 @@ interface RoutePlannerProps {
   railNetwork: RailNetworkData | null;
   iettRoutes: IettRoute[];
   isLoadingIett: boolean;
+  showTraffic?: boolean;
+  username?: string;
   customSteps: CustomRouteStep[];
   savedAlternatives: SavedRouteAlternative[];
+  onNotify?: (type: "success" | "info", text: string) => void;
   onModeChange: (mode: PlannerMode) => void;
   onClose: () => void;
   onCardTypeChange: (type: CardType) => void;
@@ -299,8 +303,11 @@ export function RoutePlanner({
   railNetwork,
   iettRoutes,
   isLoadingIett,
+  showTraffic = false,
+  username,
   customSteps,
   savedAlternatives,
+  onNotify,
   onModeChange,
   onClose,
   onCardTypeChange,
@@ -807,6 +814,7 @@ export function RoutePlanner({
             iettRoutes={iettRoutes}
             isLoadingIett={isLoadingIett}
             cardType={cardType}
+            showTraffic={showTraffic}
             steps={customSteps}
             alternatives={savedAlternatives}
             onStepsChange={onCustomStepsChange}
@@ -979,6 +987,9 @@ export function RoutePlanner({
             </div>
           </div>
         )}
+
+        {/* Anlık Durum Etiketleri (2 saatlik TTL sinyalleri) */}
+        <StatusSignalsPanel username={username} onNotify={onNotify} />
       </div>
     </section>
   );

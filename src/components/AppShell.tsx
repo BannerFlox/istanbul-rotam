@@ -25,7 +25,11 @@ import {
 import { mockPosts } from "@/data/mockPosts";
 import { playRouteUpdateChime } from "@/lib/audioAlert";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { getTomTomApiKey } from "@/lib/tomtom";
+import {
+  fetchTomTomTrafficIncidents,
+  getTomTomApiKey,
+  TrafficIncident,
+} from "@/lib/tomtom";
 import {
   fetchLivePosts,
   formatRelativeDate,
@@ -275,9 +279,106 @@ export function AppShell() {
     return "dark";
   });
   const [showTraffic, setShowTraffic] = useState(false);
+  const [showTrafficIncidents, setShowTrafficIncidents] = useState(false);
+  const [trafficIncidents, setTrafficIncidents] = useState<TrafficIncident[]>([]);
+  const [userLocation, setUserLocation] = useState<{
+    lat: number;
+    lng: number;
+    accuracy: number;
+  } | null>(null);
+  const [isTrackingUser, setIsTrackingUser] = useState(false);
+  const [userFollowTick, setUserFollowTick] = useState(0);
+  const userWatchIdRef = useRef<number | null>(null);
+  const hasCenteredUserRef = useRef(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isFareModalOpen, setIsFareModalOpen] = useState(false);
   const hasTomTomKey = Boolean(getTomTomApiKey());
+
+  // Unmount sırasında canlı konum izlemeyi temizle
+  useEffect(() => {
+    return () => {
+      if (userWatchIdRef.current !== null && "geolocation" in navigator) {
+        navigator.geolocation.clearWatch(userWatchIdRef.current);
+      }
+    };
+  }, []);
+
+  const handleToggleUserLocationTracking = useCallback(() => {
+    if (!("geolocation" in navigator)) {
+      notify("error", "Tarayıcınız konum servisini desteklemiyor.");
+      return;
+    }
+
+    if (isTrackingUser && userWatchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(userWatchIdRef.current);
+      userWatchIdRef.current = null;
+      setIsTrackingUser(false);
+      notify("info", "Canlı konum takibi kapatıldı.");
+      return;
+    }
+
+    hasCenteredUserRef.current = false;
+    setIsTrackingUser(true);
+
+    userWatchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const nextLoc = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: Math.max(10, pos.coords.accuracy || 25),
+        };
+        setUserLocation(nextLoc);
+        setReferenceCenter([nextLoc.lat, nextLoc.lng]);
+        setHasMovedForProximity(true);
+
+        if (!hasCenteredUserRef.current) {
+          hasCenteredUserRef.current = true;
+          setUserFollowTick((prev) => prev + 1);
+          notify("success", "Canlı konumunuz haritada bulundu.");
+        }
+      },
+      (err) => {
+        if (userWatchIdRef.current !== null) {
+          navigator.geolocation.clearWatch(userWatchIdRef.current);
+          userWatchIdRef.current = null;
+        }
+        setIsTrackingUser(false);
+        notify(
+          "error",
+          err.code === 1
+            ? "Konum izni reddedildi. Tarayıcı ayarlarından izin verebilirsiniz."
+            : "Konum alınamadı. Lütfen tekrar deneyin."
+        );
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+  }, [isTrackingUser, notify]);
+
+  const handleToggleTrafficIncidents = useCallback(async () => {
+    const ttKey = getTomTomApiKey();
+    if (!ttKey) {
+      notify(
+        "info",
+        "Trafik olayları için NEXT_PUBLIC_TOMTOM_API_KEY tanımlanmalıdır."
+      );
+      return;
+    }
+    if (showTrafficIncidents) {
+      setShowTrafficIncidents(false);
+      return;
+    }
+    const items = await fetchTomTomTrafficIncidents(
+      ttKey,
+      AbortSignal.timeout(6000)
+    );
+    setTrafficIncidents(items);
+    setShowTrafficIncidents(true);
+    if (items.length > 0) {
+      notify("info", `${items.length} aktif trafik olayı haritada gösteriliyor.`);
+    } else {
+      notify("info", "Şu an gösterilecek aktif trafik olayı alınamadı.");
+    }
+  }, [showTrafficIncidents, notify]);
 
   // Koyu / Açık Tema Değiştirici (localStorage kalıcı)
   const handleToggleTheme = useCallback(() => {
@@ -535,21 +636,23 @@ export function AppShell() {
 
   const handleQuickRouteFromHere = useCallback(
     (to: SavedPlace) => {
+      const originLat = userLocation?.lat ?? referenceCenter[0];
+      const originLng = userLocation?.lng ?? referenceCenter[1];
       setRouteMode(true);
       setPlannerMode("transit");
       setWaypoints([
         {
           id: `sp-cur-${Date.now()}`,
-          label: "Mevcut Harita Konumu",
-          lat: referenceCenter[0],
-          lng: referenceCenter[1],
+          label: userLocation ? "Canlı Konumum" : "Mevcut Harita Konumu",
+          lat: originLat,
+          lng: originLng,
         },
         { id: `sp-to-${to.id}-${Date.now()}`, label: to.label, lat: to.lat, lng: to.lng },
       ]);
       setMobileMode("map");
       notify("success", `Buradan → ${to.label} rotası hesaplanıyor!`);
     },
-    [referenceCenter, notify]
+    [userLocation, referenceCenter, notify]
   );
 
   const handleMarkAllNotificationsRead = useCallback(async () => {
@@ -1111,6 +1214,21 @@ export function AppShell() {
     );
     setEventDrawMode("none");
     setDraftEventWaypoints([]);
+
+    // Katılımcılara notifications kaydı oluştur
+    for (const loc of liveLocations) {
+      if (loc.userId && loc.userId !== currentUser.id) {
+        void createNotification({
+          userId: loc.userId,
+          type: "event_updated",
+          title: "Etkinlik Rotası Güncellendi",
+          body: `${updatedEvent.title} rotası lider tarafından güncellendi.`,
+          targetType: "event",
+          targetId: updatedEvent.id,
+        });
+      }
+    }
+
     notify(
       "success",
       "Etkinlik rotası güncellendi ve tüm katılımcılara bildirim gönderildi!"
@@ -1120,6 +1238,7 @@ export function AppShell() {
     currentUser,
     activeEvent,
     draftEventWaypoints,
+    liveLocations,
     buildEventRouteData,
     notify,
   ]);
@@ -1929,6 +2048,11 @@ export function AppShell() {
           showRailNetwork={showRailNetwork}
           showConstructionLines={showConstructionLines}
           showTraffic={showTraffic}
+          showTrafficIncidents={showTrafficIncidents}
+          trafficIncidents={trafficIncidents}
+          userLocation={userLocation}
+          isTrackingUser={isTrackingUser}
+          userFollowTick={userFollowTick}
           theme={theme}
           focusedLine={focusedLine}
           focusLineTick={focusLineTick}
@@ -1956,7 +2080,37 @@ export function AppShell() {
           }
           onViewportCenterChange={handleViewportCenterChange}
           onResetViewRef={handleRegisterResetView}
-          onLocateMe={handleUseCurrentLocation}
+          onLocateMe={handleToggleUserLocationTracking}
+          onAddPostAtIncident={(inc) => {
+            if (!currentUser) {
+              notify("info", "Anı veya yorum eklemek için lütfen giriş yapın.");
+              setIsAuthModalOpen(true);
+              return;
+            }
+            setNewPostPrefill({
+              lat: inc.lat,
+              lng: inc.lng,
+              title: inc.title,
+            });
+            setIsNewPostModalOpen(true);
+          }}
+          onRouteFromUserLocation={() => {
+            if (!userLocation) return;
+            setRouteMode(true);
+            setPlannerMode("transit");
+            setWaypoints([
+              {
+                id: `wp-live-${Date.now()}`,
+                label: "Canlı Konumum",
+                lat: userLocation.lat,
+                lng: userLocation.lng,
+              },
+            ]);
+            notify(
+              "info",
+              "Canlı konumunuz başlangıç (A) seçildi. Varış noktasını seçin."
+            );
+          }}
           onTrafficError={() => {
             setShowTraffic(false);
             notify(
@@ -1969,6 +2123,8 @@ export function AppShell() {
               compactFab
               hasTomTomKey={hasTomTomKey}
               showTraffic={showTraffic}
+              showTrafficIncidents={showTrafficIncidents}
+              incidentCount={trafficIncidents.length}
               showRailNetwork={showRailNetwork}
               showConstructionLines={showConstructionLines}
               showIettRoutes={showIettRoutes}
@@ -1988,6 +2144,9 @@ export function AppShell() {
                   return;
                 }
                 setShowTraffic((prev) => !prev);
+              }}
+              onToggleTrafficIncidents={() => {
+                void handleToggleTrafficIncidents();
               }}
               onToggleRail={handleToggleRail}
               onToggleConstruction={() =>
@@ -2217,8 +2376,11 @@ export function AppShell() {
               railNetwork={railNetwork}
               iettRoutes={iettRoutes}
               isLoadingIett={isLoadingIett}
+              showTraffic={showTraffic}
+              username={currentUser?.username}
               customSteps={customSteps}
               savedAlternatives={savedAlternatives}
+              onNotify={(type, text) => notify(type, text)}
               onModeChange={setPlannerMode}
               onClose={() => setRouteMode(false)}
               onCardTypeChange={setCardType}
