@@ -5,20 +5,111 @@ if (typeof window !== "undefined") {
   throw new Error("supabaseAdmin can only be used on the server.");
 }
 
+export type ServiceKeyKind =
+  | "sb_secret"
+  | "jwt_service_role"
+  | "sb_publishable"
+  | "jwt_anon"
+  | "jwt_other"
+  | "missing"
+  | "unknown";
+
+function inspectServiceKey(serviceKey: string): {
+  kind: ServiceKeyKind;
+  valid: boolean;
+  error?: string;
+} {
+  if (!serviceKey) {
+    return {
+      kind: "missing",
+      valid: false,
+      error:
+        "SUPABASE_SERVICE_ROLE_KEY sunucu ortam değişkeni eksik. Supabase Dashboard > Project Settings > API Keys üzerinden service_role (JWT) veya sb_secret_ anahtarını tanımlayın.",
+    };
+  }
+
+  const publicKey = (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    ""
+  ).trim();
+
+  if (publicKey && serviceKey === publicKey) {
+    return {
+      kind: serviceKey.startsWith("sb_publishable_") ? "sb_publishable" : "jwt_anon",
+      valid: false,
+      error:
+        "SUPABASE_SERVICE_ROLE_KEY değeri public/anon anahtarıyla aynı. Lütfen anon/publishable anahtar yerine service_role veya sb_secret_ anahtarını tanımlayın.",
+    };
+  }
+
+  if (serviceKey.startsWith("sb_publishable_")) {
+    return {
+      kind: "sb_publishable",
+      valid: false,
+      error:
+        "SUPABASE_SERVICE_ROLE_KEY bir publishable (sb_publishable_) anahtarı içeriyor. Sunucu admin işlemleri için sb_secret_ veya service_role JWT anahtarı gereklidir.",
+    };
+  }
+
+  if (serviceKey.startsWith("sb_secret_")) {
+    return { kind: "sb_secret", valid: true };
+  }
+
+  const parts = serviceKey.split(".");
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(parts[1], "base64url").toString("utf8")
+      ) as Record<string, unknown>;
+      const jwtRole = typeof payload.role === "string" ? payload.role : "";
+      if (jwtRole === "service_role") {
+        return { kind: "jwt_service_role", valid: true };
+      }
+      if (jwtRole === "anon") {
+        return {
+          kind: "jwt_anon",
+          valid: false,
+          error:
+            "SUPABASE_SERVICE_ROLE_KEY JWT rolü 'anon'. Sunucu tarafında 'service_role' veya 'sb_secret_' anahtarı kullanılmalıdır.",
+        };
+      }
+      return {
+        kind: "jwt_other",
+        valid: false,
+        error: `SUPABASE_SERVICE_ROLE_KEY JWT rolü '${jwtRole || "bilinmiyor"}'. Beklenen rol: 'service_role'.`,
+      };
+    } catch {
+      return { kind: "unknown", valid: true };
+    }
+  }
+
+  return { kind: "unknown", valid: true };
+}
+
 export function getSupabaseAdmin(): {
   client: SupabaseClient | null;
+  keyKind: ServiceKeyKind;
   error?: string;
 } {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
 
   if (!url || !url.startsWith("https://")) {
-    return { client: null, error: "NEXT_PUBLIC_SUPABASE_URL tanımlı değil." };
-  }
-  if (!serviceKey) {
     return {
       client: null,
-      error: "SUPABASE_SERVICE_ROLE_KEY sunucu ortam değişkeni tanımlı değil.",
+      keyKind: serviceKey ? inspectServiceKey(serviceKey).kind : "missing",
+      error:
+        "NEXT_PUBLIC_SUPABASE_URL tanımlı değil veya geçerli bir https:// URL değil.",
+    };
+  }
+
+  const keyInfo = inspectServiceKey(serviceKey);
+  if (!keyInfo.valid) {
+    return {
+      client: null,
+      keyKind: keyInfo.kind,
+      error: keyInfo.error,
     };
   }
 
@@ -26,10 +117,11 @@ export function getSupabaseAdmin(): {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
+      detectSessionInUrl: false,
     },
   });
 
-  return { client };
+  return { client, keyKind: keyInfo.kind };
 }
 
 export type AdminAuthResult =
@@ -168,20 +260,25 @@ export async function verifyAdminRequest(
     };
   }
 
-  const { client: adminClient, error: adminErr } = getSupabaseAdmin();
+  const { client: adminClient, keyKind, error: adminErr } = getSupabaseAdmin();
   if (!adminClient) {
     console.warn("[verifyAdminRequest] Supabase admin istemcisi başlatılamadı:", {
+      keyKind,
       error: adminErr,
     });
     return {
       ok: false,
       response: NextResponse.json(
-        { error: adminErr || "Sunucu Supabase admin istemcisi hazır değil." },
+        {
+          error: adminErr || "Sunucu Supabase admin istemcisi hazır değil.",
+          keyKind,
+        },
         { status: 500 }
       ),
     };
   }
 
+  // 1) Kullanıcı oturumunu doğrula
   const {
     data: { user },
     error: userError,
@@ -191,6 +288,7 @@ export async function verifyAdminRequest(
     console.warn("[verifyAdminRequest] Geçersiz veya süresi dolmuş oturum:", {
       userId: null,
       role: null,
+      keyKind,
       error: userError?.message ?? null,
     });
     return {
@@ -200,13 +298,38 @@ export async function verifyAdminRequest(
           error: userError?.message
             ? `Geçersiz veya süresi dolmuş oturum: ${userError.message}`
             : "Geçersiz veya süresi dolmuş oturum.",
+          keyKind,
         },
         { status: 401 }
       ),
     };
   }
 
-  const { data: profile, error: profileError } = await adminClient
+  // 2) profiles.role kontrolü için ayrı, temiz supabaseAdmin (service_role / sb_secret_) istemcisi
+  const { client: roleClient, error: roleClientErr } = getSupabaseAdmin();
+  if (!roleClient) {
+    console.warn("[verifyAdminRequest] Rol kontrol istemcisi başlatılamadı:", {
+      userId: user.id,
+      keyKind,
+      error: roleClientErr,
+    });
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error:
+            roleClientErr ||
+            "Rol doğrulaması için SUPABASE_SERVICE_ROLE_KEY istemcisi başlatılamadı.",
+          userId: user.id,
+          role: null,
+          keyKind,
+        },
+        { status: 500 }
+      ),
+    };
+  }
+
+  const { data: profile, error: profileError } = await roleClient
     .from("profiles")
     .select("role")
     .eq("id", user.id)
@@ -215,18 +338,29 @@ export async function verifyAdminRequest(
   const resolvedRole = profile?.role ?? null;
 
   if (profileError) {
+    const isPermissionDenied =
+      profileError.code === "42501" ||
+      profileError.message.toLowerCase().includes("permission denied");
+    const detailHint = isPermissionDenied
+      ? ` (keyKind=${keyKind}, code=${profileError.code ?? "42501"}). SUPABASE_SERVICE_ROLE_KEY değerinin service_role/sb_secret_ olduğundan ve 'grant select on table public.profiles to service_role;' izninin tanımlı olduğundan emin olun.`
+      : ` (keyKind=${keyKind}${profileError.code ? `, code=${profileError.code}` : ""}).`;
+
     console.warn("[verifyAdminRequest] profiles.role sorgusu başarısız:", {
       userId: user.id,
       role: resolvedRole,
+      keyKind,
+      code: profileError.code ?? null,
       error: profileError.message,
     });
     return {
       ok: false,
       response: NextResponse.json(
         {
-          error: `Profil rolü doğrulanamadı: ${profileError.message}`,
+          error: `Profil rolü doğrulanamadı: ${profileError.message}${detailHint}`,
           userId: user.id,
           role: resolvedRole,
+          keyKind,
+          code: profileError.code ?? null,
         },
         { status: 500 }
       ),
@@ -237,6 +371,7 @@ export async function verifyAdminRequest(
     console.warn("[verifyAdminRequest] Yetkisiz admin erişim denemesi:", {
       userId: user.id,
       role: resolvedRole,
+      keyKind,
     });
     return {
       ok: false,
@@ -245,6 +380,7 @@ export async function verifyAdminRequest(
           error: `Erişim reddedildi: yalnızca yöneticiler işlem yapabilir (role=${String(resolvedRole)}).`,
           userId: user.id,
           role: resolvedRole,
+          keyKind,
         },
         { status: 403 }
       ),
@@ -255,7 +391,7 @@ export async function verifyAdminRequest(
     ok: true,
     userId: user.id,
     email: user.email ?? "",
-    adminClient,
+    adminClient: roleClient,
   };
 }
 

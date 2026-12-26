@@ -6,6 +6,11 @@ alter table public.profiles
   add column if not exists role text not null default 'user'
   check (role in ('user', 'admin'));
 
+-- 1b) Sunucu tarafı supabaseAdmin (service_role) tablo erişim izinleri
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table public.profiles to service_role;
+grant select, insert, update, delete on table public.posts to service_role;
+
 -- 2) Kendi hesabınızı admin yapmak için örnek sorgular:
 -- E-posta ile:
 -- update public.profiles

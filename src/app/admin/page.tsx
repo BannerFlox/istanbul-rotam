@@ -66,6 +66,8 @@ interface AdminAuthError {
   message: string;
   userId?: string | null;
   role?: string | null;
+  keyKind?: string | null;
+  code?: string | null;
   source?: string;
 }
 
@@ -111,6 +113,8 @@ export default function AdminPage() {
           error?: string;
           userId?: string | null;
           role?: string | null;
+          keyKind?: string | null;
+          code?: string | null;
           posts?: AdminPostItem[];
           users?: AdminUserItem[];
           reports?: AdminReportItem[];
@@ -136,6 +140,8 @@ export default function AdminPage() {
             status: res.status,
             userId,
             role,
+            keyKind: data.keyKind ?? null,
+            code: data.code ?? null,
             error: message,
           });
 
@@ -144,6 +150,8 @@ export default function AdminPage() {
             message,
             userId,
             role,
+            keyKind: data.keyKind ?? null,
+            code: data.code ?? null,
             source: "/api/admin/overview",
           });
           setFeedback({
@@ -226,26 +234,12 @@ export default function AdminPage() {
       return;
     }
 
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", session.user.id)
-      .maybeSingle();
-
-    const clientRole = profile?.role ?? null;
-    if (profileError || clientRole !== "admin") {
-      console.warn("[/admin] İstemci yetki kontrolü başarısız (API ile doğrulanacak):", {
-        userId: session.user.id,
-        role: clientRole,
-        error: profileError?.message ?? null,
-      });
-    }
-
+    // Rol kontrolü anon istemciyle değil, yalnızca sunucu tarafı supabaseAdmin üzerinden yapılır.
     setCurrentUserId(session.user.id);
     setAccessToken(session.access_token);
     await loadOverview(session.access_token, {
       id: session.user.id,
-      role: clientRole,
+      role: null,
     });
     setIsCheckingAuth(false);
   }, [loadOverview]);
@@ -436,6 +430,18 @@ export default function AdminPage() {
                   <span className="font-semibold">role:</span>{" "}
                   {authError.role ?? "null"}
                 </p>
+                {authError.keyKind && (
+                  <p>
+                    <span className="font-semibold">keyKind:</span>{" "}
+                    {authError.keyKind}
+                  </p>
+                )}
+                {authError.code && (
+                  <p>
+                    <span className="font-semibold">code:</span>{" "}
+                    {authError.code}
+                  </p>
+                )}
               </div>
             </div>
           </div>
