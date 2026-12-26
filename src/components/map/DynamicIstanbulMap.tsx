@@ -29,7 +29,7 @@ const TomTomLeafletMap = dynamic(() => import("./IstanbulMap"), {
         <Compass className="h-6 w-6 animate-spin" />
       </div>
       <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-        TomTom İstanbul Haritası yükleniyor...
+        MapLibre İstanbul Haritası yükleniyor...
       </p>
     </div>
   ),

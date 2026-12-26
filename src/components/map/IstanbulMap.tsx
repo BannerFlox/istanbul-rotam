@@ -1,42 +1,30 @@
 "use client";
 
-import "leaflet/dist/leaflet.css";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import L from "leaflet";
-import {
-  Circle,
-  CircleMarker,
-  MapContainer,
-  Marker,
-  Polyline,
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as maplibregl from "maplibre-gl";
+import type {
+  GeoJSONSource,
+  Map as MapLibreMap,
+  MapMouseEvent,
   Popup,
-  TileLayer,
-  Tooltip,
-  useMap,
-  useMapEvents,
-} from "react-leaflet";
+} from "maplibre-gl";
+import { Crosshair, Loader2, Minus, Plus, RotateCcw } from "lucide-react";
+import { BasemapId } from "@/data/basemaps";
 import {
-  AlertCircle,
-  AlertTriangle,
-  Bus,
-  Crosshair,
-  Heart,
-  Loader2,
-  MapPin,
-  Minus,
-  Plus,
-  Repeat,
-  Route as RouteIcon,
-  TrainFront,
-  User,
-} from "lucide-react";
-import {
-  getTomTomApiKey,
-  getTomTomTileUrl,
-  getTomTomTrafficFlowUrl,
-  TrafficIncident,
-} from "@/lib/tomtom";
-import { BasemapId, getBasemapById } from "@/data/basemaps";
+  buildGroupEventGeoJson,
+  buildIettRoutesGeoJson,
+  buildIncidentsGeoJson,
+  buildMapLibreStyle,
+  buildMultiLegRouteGeoJson,
+  buildPostsGeoJson,
+  buildRailNetworkGeoJson,
+  buildUserLocationGeoJson,
+  emptyFeatureCollection,
+  escapeHtml,
+  loadRailNetworkWithFallback,
+} from "@/lib/mapGeoJson";
+import { TrafficIncident } from "@/lib/tomtom";
 import {
   CustomRouteStep,
   EventLiveLocation,
@@ -46,7 +34,6 @@ import {
   PlannerMode,
   RailLine,
   RailNetworkData,
-  RailNetworkStation,
   RouteWaypoint,
   ThemeMode,
   TransitItinerary,
@@ -57,7 +44,7 @@ import { NominatimPlace } from "@/components/map/LocationSearch";
 export const ISTANBUL_CENTER: [number, number] = [41.0082, 28.9784];
 export const ISTANBUL_DEFAULT_ZOOM = 12;
 
-interface IstanbulMapProps {
+export interface IstanbulMapProps {
   posts: PlacePost[];
   selectedPostId: string | null;
   selectionTick: number;
@@ -105,1389 +92,920 @@ interface IstanbulMapProps {
   layersFab?: React.ReactNode;
 }
 
-function MapResizeSync({ resizeTick }: { resizeTick: number }) {
-  const map = useMap();
+const SOURCE_IDS = {
+  railLines: "src-rail-lines",
+  railStations: "src-rail-stations",
+  iettRoutes: "src-iett-routes",
+  routeLines: "src-route-lines",
+  routePoints: "src-route-points",
+  eventLines: "src-event-lines",
+  eventPoints: "src-event-points",
+  posts: "src-posts",
+  incidents: "src-incidents",
+  userLocation: "src-user-location",
+  searchedPlace: "src-searched-place",
+} as const;
+
+function upsertSourceData(
+  map: MapLibreMap,
+  sourceId: string,
+  data: GeoJSON.FeatureCollection
+) {
+  const existing = map.getSource(sourceId) as GeoJSONSource | undefined;
+  if (existing) {
+    existing.setData(data);
+  }
+}
+
+export default function IstanbulMap(props: IstanbulMapProps) {
+  const {
+    posts,
+    selectedPostId,
+    selectionTick,
+    railNetwork,
+    showRailNetwork,
+    showConstructionLines,
+    showTraffic = false,
+    basemapId = "voyager",
+    showTrafficIncidents = false,
+    trafficIncidents = [],
+    userLocation = null,
+    isTrackingUser = false,
+    isLocatingUser = false,
+    userFollowTick = 0,
+    theme = "light",
+    focusedLine,
+    focusLineTick,
+    iettRoutes,
+    showIettRoutes,
+    routeMode,
+    plannerMode,
+    waypoints,
+    transitItinerary,
+    customRouteSteps,
+    routeData,
+    searchedPlace,
+    searchTick,
+    activeEvent,
+    eventDrawMode,
+    draftEventWaypoints,
+    liveLocations,
+    onSelectPost,
+    onMapClickForRoute,
+    onMapClickForEventRoute,
+    onAddPostAtLocation,
+    onAddWaypointFromPlace,
+    onConstructionNotice,
+    onViewportCenterChange,
+    onResetViewRef,
+    onLocateMe,
+    onAddPostAtIncident,
+    onRouteFromUserLocation,
+    mapResizeTick = 0,
+    layersFab,
+  } = props;
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const popupRef = useRef<Popup | null>(null);
+  const styleReadyRef = useRef(false);
+  const [styleVersion, setStyleVersion] = useState(0);
+  const [fallbackRailNetwork, setFallbackRailNetwork] =
+    useState<RailNetworkData | null>(null);
+
+  // Event handler ref'leri (eski closure'lardan kaçınmak için)
+  const callbacksRef = useRef({
+    routeMode,
+    plannerMode,
+    eventDrawMode,
+    posts,
+    trafficIncidents,
+    onSelectPost,
+    onMapClickForRoute,
+    onMapClickForEventRoute,
+    onAddPostAtLocation,
+    onAddWaypointFromPlace,
+    onConstructionNotice,
+    onViewportCenterChange,
+    onAddPostAtIncident,
+    onRouteFromUserLocation,
+  });
 
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      map.invalidateSize({ animate: false });
-    }, 60);
-    return () => window.clearTimeout(id);
-  }, [map, resizeTick]);
+    callbacksRef.current = {
+      routeMode,
+      plannerMode,
+      eventDrawMode,
+      posts,
+      trafficIncidents,
+      onSelectPost,
+      onMapClickForRoute,
+      onMapClickForEventRoute,
+      onAddPostAtLocation,
+      onAddWaypointFromPlace,
+      onConstructionNotice,
+      onViewportCenterChange,
+      onAddPostAtIncident,
+      onRouteFromUserLocation,
+    };
+  });
 
+  // Dışarıdan railNetwork gelmezse veya boşsa güvenli fallback yükleyici
   useEffect(() => {
-    const container = map.getContainer();
-    if (!container || typeof ResizeObserver === "undefined") return;
-    let rafId = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        map.invalidateSize({ animate: false });
-      });
+    if (railNetwork && railNetwork.lines.length > 0) return;
+    let mounted = true;
+    void loadRailNetworkWithFallback().then(({ data }) => {
+      if (mounted) setFallbackRailNetwork(data);
     });
-    observer.observe(container);
     return () => {
-      cancelAnimationFrame(rafId);
-      observer.disconnect();
+      mounted = false;
     };
-  }, [map]);
+  }, [railNetwork]);
 
-  return null;
-}
+  const effectiveRailNetwork =
+    railNetwork && railNetwork.lines.length > 0
+      ? railNetwork
+      : fallbackRailNetwork;
 
-function createUserGpsIcon(): L.DivIcon {
-  return L.divIcon({
-    className: "istanbul-user-gps-pin",
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;width:24px;height:24px;">
-      <span style="position:absolute;width:24px;height:24px;border-radius:9999px;background:rgba(59,130,246,0.35);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></span>
-      <span style="position:relative;width:13px;height:13px;border-radius:9999px;background:#2563eb;border:2.5px solid #ffffff;box-shadow:0 2px 10px rgba(37,99,235,0.65);"></span>
-    </div>`,
-  });
-}
-
-function UserLocationFollower({
-  userLocation,
-  userFollowTick,
-}: {
-  userLocation: { lat: number; lng: number; accuracy: number } | null;
-  userFollowTick: number;
-}) {
-  const map = useMap();
-  const lastTickRef = useRef(0);
-
-  useEffect(() => {
-    if (!userLocation || userFollowTick <= 0 || userFollowTick === lastTickRef.current) {
-      return;
-    }
-    lastTickRef.current = userFollowTick;
-    map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 1.0 });
-  }, [map, userLocation, userFollowTick]);
-
-  return null;
-}
-
-function TomTomTrafficLayer({
-  apiKey,
-  onTrafficError,
-}: {
-  apiKey: string;
-  onTrafficError?: () => void;
-}) {
-  const map = useMap();
-  const warnedRef = useRef(false);
-
-  useEffect(() => {
-    if (!apiKey) return;
-
-    const paneName = "trafficPane";
-    let pane = map.getPane(paneName);
-    if (!pane) {
-      pane = map.createPane(paneName);
-      pane.style.zIndex = "450";
-      pane.style.pointerEvents = "none";
-    }
-
-    const layer = L.tileLayer(getTomTomTrafficFlowUrl(apiKey), {
-      pane: paneName,
-      opacity: 0.9,
-      maxZoom: 19,
-      minZoom: 6,
-      updateWhenZooming: false,
-      updateWhenIdle: true,
-    });
-
-    const handleTileError = () => {
-      if (warnedRef.current) return;
-      warnedRef.current = true;
-      console.warn(
-        "TomTom canlı trafik katmanı yüklenemedi; katman güvenli biçimde gizlendi."
-      );
-      if (map.hasLayer(layer)) {
-        map.removeLayer(layer);
-      }
-      onTrafficError?.();
-    };
-
-    const handleZoomEnd = () => {
-      if (map.hasLayer(layer)) {
-        layer.redraw();
-      }
-    };
-
-    layer.on("tileerror", handleTileError);
-    layer.addTo(map);
-    map.on("zoomend", handleZoomEnd);
-
-    return () => {
-      layer.off("tileerror", handleTileError);
-      map.off("zoomend", handleZoomEnd);
-      if (map.hasLayer(layer)) {
-        map.removeLayer(layer);
-      }
-    };
-  }, [map, apiKey, onTrafficError]);
-
-  return null;
-}
-
-function createPinIcon(isActive: boolean): L.DivIcon {
-  return L.divIcon({
-    className: "istanbul-custom-pin",
-    iconSize: isActive ? [38, 38] : [28, 28],
-    iconAnchor: isActive ? [19, 19] : [14, 14],
-    popupAnchor: [0, isActive ? -20 : -14],
-    html: isActive
-      ? `<div class="pin-wrapper pin-active">
-           <span class="pin-pulse"></span>
-           <span class="pin-core"></span>
-         </div>`
-      : `<div class="pin-wrapper">
-           <span class="pin-core"></span>
-         </div>`,
-  });
-}
-
-function createWaypointIcon(
-  label: string,
-  variant: "start" | "mid" | "end"
-): L.DivIcon {
-  const bg =
-    variant === "start"
-      ? "#10b981"
-      : variant === "end"
-      ? "#f59e0b"
-      : "#38bdf8";
-  return L.divIcon({
-    className: "istanbul-custom-pin",
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -14],
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${bg};color:#020617;font-weight:800;font-size:12px;border:2px solid #020617;box-shadow:0 6px 16px rgba(0,0,0,0.55);">${label}</div>`,
-  });
-}
-
-function createLiveAvatarIcon(username: string): L.DivIcon {
-  const initials = username.slice(0, 2).toUpperCase();
-  return L.divIcon({
-    className: "istanbul-custom-pin",
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    popupAnchor: [0, -16],
-    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;">
-             <span class="pin-pulse" style="background:rgba(16,185,129,0.4);"></span>
-             <span style="position:relative;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:#10b981;color:#022c22;font-weight:800;font-size:10px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.45);">${initials}</span>
-           </div>`,
-  });
-}
-
-function createSearchIcon(): L.DivIcon {
-  return L.divIcon({
-    className: "istanbul-custom-pin",
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    popupAnchor: [0, -16],
-    html: `<div class="pin-wrapper">
-             <span class="pin-pulse" style="background:rgba(56,189,248,0.35);"></span>
-             <span class="pin-core" style="width:18px;height:18px;background:#38bdf8;border-color:#082f49;"></span>
-           </div>`,
-  });
-}
-
-interface MapControllerProps {
-  selectedPost: PlacePost | null;
-  selectionTick: number;
-  searchedPlace: NominatimPlace | null;
-  searchTick: number;
-  focusedLine: RailLine | null;
-  focusLineTick: number;
-  stationMap: Map<string, RailNetworkStation>;
-  transitItinerary: TransitItinerary | null;
-  plannerMode: PlannerMode;
-  routeMode: boolean;
-  eventDrawMode: "none" | "create" | "edit";
-  activeEvent: GroupEvent | null;
-  markerRefs: React.MutableRefObject<Record<string, L.Marker | null>>;
-  searchMarkerRef: React.MutableRefObject<L.Marker | null>;
-  onMapClickForRoute: (lat: number, lng: number) => void;
-  onMapClickForEventRoute: (lat: number, lng: number) => void;
-  onViewportCenterChange?: (lat: number, lng: number) => void;
-  onResetViewRef?: (resetFn: () => void) => void;
-}
-
-function MapController({
-  selectedPost,
-  selectionTick,
-  searchedPlace,
-  searchTick,
-  focusedLine,
-  focusLineTick,
-  stationMap,
-  transitItinerary,
-  plannerMode,
-  routeMode,
-  eventDrawMode,
-  activeEvent,
-  markerRefs,
-  searchMarkerRef,
-  onMapClickForRoute,
-  onMapClickForEventRoute,
-  onViewportCenterChange,
-  onResetViewRef,
-}: MapControllerProps) {
-  const map = useMap();
-
-  useMapEvents({
-    click(e) {
-      const lat = Number(e.latlng.lat.toFixed(6));
-      const lng = Number(e.latlng.lng.toFixed(6));
-      if (eventDrawMode !== "none") {
-        onMapClickForEventRoute(lat, lng);
-      } else if (routeMode) {
-        onMapClickForRoute(lat, lng);
-      }
-    },
-    moveend() {
-      const c = map.getCenter();
-      onViewportCenterChange?.(c.lat, c.lng);
-    },
-  });
-
-  useEffect(() => {
-    if (onResetViewRef) {
-      onResetViewRef(() => {
-        map.flyTo(ISTANBUL_CENTER, ISTANBUL_DEFAULT_ZOOM, { duration: 1.0 });
-        map.closePopup();
-      });
-    }
-  }, [map, onResetViewRef]);
-
-  useEffect(() => {
-    const handleResize = () => {
-      map.invalidateSize();
-    };
-    const timer = window.setTimeout(handleResize, 250);
-    window.addEventListener("resize", handleResize);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [map]);
-
-  useEffect(() => {
-    if (!selectedPost) return;
-
-    map.flyTo([selectedPost.lat, selectedPost.lng], 15, {
-      duration: 1.15,
-      easeLinearity: 0.25,
-    });
-
-    const marker = markerRefs.current[selectedPost.id];
-    if (marker) {
-      const popupTimer = window.setTimeout(() => {
-        marker.openPopup();
-      }, 280);
-      return () => window.clearTimeout(popupTimer);
-    }
-  }, [map, selectedPost, selectionTick, markerRefs]);
-
-  useEffect(() => {
-    if (!searchedPlace) return;
-
-    map.flyTo([searchedPlace.lat, searchedPlace.lng], 15, {
-      duration: 1.1,
-    });
-
-    const timer = window.setTimeout(() => {
-      searchMarkerRef.current?.openPopup();
-    }, 320);
-    return () => window.clearTimeout(timer);
-  }, [map, searchedPlace, searchTick, searchMarkerRef]);
-
-  useEffect(() => {
-    if (!focusedLine) return;
-    const pts = focusedLine.stationIds
-      .map((id) => stationMap.get(id))
-      .filter((s): s is RailNetworkStation => Boolean(s))
-      .map((s): [number, number] => [s.lat, s.lng]);
-
-    if (pts.length >= 2) {
-      map.fitBounds(pts, { padding: [45, 45], duration: 0.9 });
-    }
-  }, [map, focusedLine, focusLineTick, stationMap]);
-
-  useEffect(() => {
-    if (plannerMode !== "transit" || !transitItinerary) return;
-    const pts = transitItinerary.steps.flatMap((s) => s.coordinates);
-    if (pts.length >= 2) {
-      map.fitBounds(pts, { padding: [55, 55], maxZoom: 15, duration: 0.9 });
-    }
-  }, [map, transitItinerary, plannerMode]);
-
-  useEffect(() => {
-    if (!activeEvent || activeEvent.routeData.coordinates.length < 2) return;
-    map.fitBounds(activeEvent.routeData.coordinates, {
-      padding: [55, 55],
-      maxZoom: 15,
-      duration: 0.9,
-    });
-  }, [map, activeEvent]);
-
-  return null;
-}
-
-function ZoomControlButtons({
-  onLocateMe,
-  isTrackingUser = false,
-  isLocatingUser = false,
-  layersFab,
-}: {
-  onLocateMe?: () => void;
-  isTrackingUser?: boolean;
-  isLocatingUser?: boolean;
-  layersFab?: React.ReactNode;
-}) {
-  const map = useMap();
-  return (
-    <div className="pointer-events-auto absolute bottom-20 right-3 z-[1045] flex flex-col items-end gap-2 sm:bottom-5 sm:right-4">
-      {layersFab}
-      {onLocateMe && (
-        <button
-          type="button"
-          onClick={onLocateMe}
-          aria-busy={isLocatingUser}
-          aria-label={
-            isLocatingUser
-              ? "Konum aranıyor"
-              : isTrackingUser
-              ? "Canlı konum takibini kapat"
-              : "Konumuma git"
-          }
-          title={
-            isLocatingUser
-              ? "Konum aranıyor..."
-              : isTrackingUser
-              ? "Takibi Kapat"
-              : "Konumuma Git"
-          }
-          className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-all active:scale-95 ${
-            isTrackingUser
-              ? "border-blue-500 bg-blue-600 text-white hover:bg-blue-500"
-              : "border-slate-200 bg-white/95 text-teal-600 hover:bg-white dark:border-slate-800 dark:bg-slate-950/90 dark:text-teal-400 dark:hover:bg-slate-900"
-          } ${isLocatingUser ? "animate-pulse" : ""}`}
-        >
-          {isLocatingUser ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
-          ) : (
-            <Crosshair className="h-5 w-5" />
-          )}
-        </button>
-      )}
-      <div className="flex flex-col overflow-hidden rounded-full border border-slate-200 bg-white/95 shadow-xl backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90">
-        <button
-          type="button"
-          onClick={() => map.zoomIn()}
-          aria-label="Yakınlaştır"
-          title="Yakınlaştır"
-          className="flex h-10 w-10 items-center justify-center border-b border-slate-200 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 active:scale-95 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => map.zoomOut()}
-          aria-label="Uzaklaştır"
-          title="Uzaklaştır"
-          className="flex h-10 w-10 items-center justify-center text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 active:scale-95 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
-        >
-          <Minus className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
+  const railGeoJson = useMemo(
+    () =>
+      showRailNetwork
+        ? buildRailNetworkGeoJson(
+            effectiveRailNetwork,
+            showConstructionLines,
+            focusedLine
+          )
+        : {
+            lines: emptyFeatureCollection<GeoJSON.LineString>(),
+            stations: emptyFeatureCollection<GeoJSON.Point>(),
+          },
+    [effectiveRailNetwork, showRailNetwork, showConstructionLines, focusedLine]
   );
-}
 
-export default function IstanbulMap({
-  posts,
-  selectedPostId,
-  selectionTick,
-  railNetwork,
-  showRailNetwork,
-  showConstructionLines,
-  showTraffic = false,
-  basemapId = "voyager",
-  showTrafficIncidents = false,
-  trafficIncidents = [],
-  userLocation = null,
-  isTrackingUser = false,
-  isLocatingUser = false,
-  userFollowTick = 0,
-  theme = "dark",
-  focusedLine,
-  focusLineTick,
-  iettRoutes,
-  showIettRoutes,
-  routeMode,
-  plannerMode,
-  waypoints,
-  transitItinerary,
-  customRouteSteps,
-  routeData,
-  searchedPlace,
-  searchTick,
-  activeEvent,
-  eventDrawMode,
-  draftEventWaypoints,
-  liveLocations,
-  onSelectPost,
-  onMapClickForRoute,
-  onMapClickForEventRoute,
-  onAddPostAtLocation,
-  onAddWaypointFromPlace,
-  onConstructionNotice,
-  onViewportCenterChange,
-  onResetViewRef,
-  onLocateMe,
-  onTrafficError,
-  onAddPostAtIncident,
-  onRouteFromUserLocation,
-  mapResizeTick = 0,
-  layersFab,
-}: IstanbulMapProps) {
-  const markerRefs = useRef<Record<string, L.Marker | null>>({});
-  const searchMarkerRef = useRef<L.Marker | null>(null);
-  const tomtomKey = getTomTomApiKey();
-  const activeBasemap = useMemo(() => getBasemapById(basemapId), [basemapId]);
-  const [failedTileWarnedId, setFailedTileWarnedId] = useState<string | null>(null);
-  const [useOsmFallback, setUseOsmFallback] = useState(false);
+  const iettGeoJson = useMemo(
+    () =>
+      showIettRoutes
+        ? buildIettRoutesGeoJson(iettRoutes)
+        : emptyFeatureCollection<GeoJSON.LineString>(),
+    [iettRoutes, showIettRoutes]
+  );
 
-  const isTomTomBase =
-    Boolean(tomtomKey) &&
-    !useOsmFallback &&
-    (activeBasemap.id === "voyager" || activeBasemap.id === "dark");
+  const routeGeoJson = useMemo(
+    () =>
+      buildMultiLegRouteGeoJson({
+        transitItinerary,
+        customRouteSteps,
+        routeData,
+        waypoints,
+      }),
+    [transitItinerary, customRouteSteps, routeData, waypoints]
+  );
 
-  const resolvedTileUrl = isTomTomBase
-    ? getTomTomTileUrl(tomtomKey, activeBasemap.id === "dark" ? "dark" : "light")
-    : activeBasemap.url;
+  const eventGeoJson = useMemo(
+    () =>
+      buildGroupEventGeoJson(activeEvent, draftEventWaypoints, liveLocations),
+    [activeEvent, draftEventWaypoints, liveLocations]
+  );
 
-  const resolvedAttribution = isTomTomBase
-    ? '&copy; <a href="https://www.tomtom.com">TomTom</a>'
-    : activeBasemap.attribution;
-
-  const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
-  const defaultIcon = useMemo(() => createPinIcon(false), []);
-  const activeIcon = useMemo(() => createPinIcon(true), []);
-  const searchIcon = useMemo(() => createSearchIcon(), []);
-  const userGpsIcon = useMemo(() => createUserGpsIcon(), []);
-
-  const selectedPost = useMemo(
-    () => posts.find((post) => post.id === selectedPostId) ?? null,
+  const postsGeoJson = useMemo(
+    () => buildPostsGeoJson(posts, selectedPostId),
     [posts, selectedPostId]
   );
 
-  const stationMap = useMemo(() => {
-    const map = new Map<string, RailNetworkStation>();
-    if (railNetwork) {
-      for (const s of railNetwork.stations) {
-        map.set(s.id, s);
-      }
-    }
-    return map;
-  }, [railNetwork]);
-
-  const lineMap = useMemo(() => {
-    const map = new Map<string, RailLine>();
-    if (railNetwork) {
-      for (const l of railNetwork.lines) {
-        map.set(l.id, l);
-      }
-    }
-    return map;
-  }, [railNetwork]);
-
-  const activeRailLines = useMemo(
-    () => railNetwork?.lines.filter((l) => l.status === "active") ?? [],
-    [railNetwork]
+  const incidentsGeoJson = useMemo(
+    () =>
+      showTrafficIncidents
+        ? buildIncidentsGeoJson(trafficIncidents)
+        : emptyFeatureCollection<GeoJSON.Point>(),
+    [showTrafficIncidents, trafficIncidents]
   );
 
-  const constructionRailLines = useMemo(
-    () => railNetwork?.lines.filter((l) => l.status === "construction") ?? [],
-    [railNetwork]
+  const userLocGeoJson = useMemo(
+    () => buildUserLocationGeoJson(userLocation),
+    [userLocation]
   );
+
+  const searchedPlaceGeoJson = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
+    () =>
+      searchedPlace
+        ? {
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                geometry: {
+                  type: "Point",
+                  coordinates: [searchedPlace.lng, searchedPlace.lat],
+                },
+                properties: {
+                  name: searchedPlace.name,
+                  displayName: searchedPlace.displayName,
+                },
+              },
+            ],
+          }
+        : emptyFeatureCollection<GeoJSON.Point>(),
+    [searchedPlace]
+  );
+
+  // Stil değiştiğinde tüm GeoJSON kaynaklarını ve katmanlarını güvenli biçimde kur
+  const ensureOverlayLayers = (map: MapLibreMap) => {
+    const addEmptySource = (id: string) => {
+      if (!map.getSource(id)) {
+        map.addSource(id, {
+          type: "geojson",
+          data: emptyFeatureCollection(),
+        });
+      }
+    };
+
+    Object.values(SOURCE_IDS).forEach(addEmptySource);
+
+    // 1) İETT hatları
+    if (!map.getLayer("layer-iett-lines")) {
+      map.addLayer({
+        id: "layer-iett-lines",
+        type: "line",
+        source: SOURCE_IDS.iettRoutes,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": 2.2,
+          "line-opacity": 0.65,
+        },
+      });
+    }
+
+    // 2) Raylı sistem hatları (aktif)
+    if (!map.getLayer("layer-rail-active")) {
+      map.addLayer({
+        id: "layer-rail-active",
+        type: "line",
+        source: SOURCE_IDS.railLines,
+        filter: ["==", ["get", "isConstruction"], false],
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": ["case", ["get", "isFocused"], 6.5, 4],
+          "line-opacity": ["case", ["get", "isDimmed"], 0.22, 0.92],
+        },
+      });
+    }
+
+    // 3) Raylı sistem hatları (inşaat / planlanan uzatmalar - kesikli)
+    if (!map.getLayer("layer-rail-construction")) {
+      map.addLayer({
+        id: "layer-rail-construction",
+        type: "line",
+        source: SOURCE_IDS.railLines,
+        filter: ["==", ["get", "isConstruction"], true],
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": ["case", ["get", "isFocused"], 5.5, 3.5],
+          "line-dasharray": [2.2, 2.2],
+          "line-opacity": ["case", ["get", "isDimmed"], 0.18, 0.78],
+        },
+      });
+    }
+
+    // 4) Raylı sistem istasyonları (circle + symbol)
+    if (!map.getLayer("layer-rail-stations")) {
+      map.addLayer({
+        id: "layer-rail-stations",
+        type: "circle",
+        source: SOURCE_IDS.railStations,
+        paint: {
+          "circle-radius": [
+            "case",
+            ["get", "isTransfer"],
+            6,
+            ["get", "isTerminal"],
+            5.2,
+            3.8,
+          ],
+          "circle-color": [
+            "case",
+            ["get", "isConstruction"],
+            "#F8FAFC",
+            "#FFFFFF",
+          ],
+          "circle-stroke-width": ["case", ["get", "isTransfer"], 2.5, 1.8],
+          "circle-stroke-color": [
+            "case",
+            ["get", "isConstruction"],
+            "#D97706",
+            "#0F2942",
+          ],
+          "circle-opacity": ["case", ["get", "isDimmed"], 0.25, 0.96],
+        },
+      });
+    }
+
+    if (!map.getLayer("layer-rail-station-labels")) {
+      map.addLayer({
+        id: "layer-rail-station-labels",
+        type: "symbol",
+        source: SOURCE_IDS.railStations,
+        minzoom: 12.6,
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Open Sans Regular"],
+          "text-size": 11,
+          "text-offset": [0, 1.2],
+          "text-anchor": "top",
+          "text-allow-overlap": false,
+        },
+        paint: {
+          "text-color": theme === "dark" ? "#E2E8F0" : "#0F2942",
+          "text-halo-color": theme === "dark" ? "#0B1220" : "#FFFFFF",
+          "text-halo-width": 1.6,
+        },
+      });
+    }
+
+    // 5) Canlı grup yürüyüşü / etkinlik izi
+    if (!map.getLayer("layer-event-lines")) {
+      map.addLayer({
+        id: "layer-event-lines",
+        type: "line",
+        source: SOURCE_IDS.eventLines,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": 4.5,
+          "line-dasharray": [1.5, 1.5],
+          "line-opacity": 0.9,
+        },
+      });
+    }
+
+    // 6) Çok bacaklı rota çizimi
+    if (!map.getLayer("layer-route-casing")) {
+      map.addLayer({
+        id: "layer-route-casing",
+        type: "line",
+        source: SOURCE_IDS.routeLines,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": "#FFFFFF",
+          "line-width": 8.5,
+          "line-opacity": 0.88,
+        },
+      });
+    }
+    if (!map.getLayer("layer-route-lines")) {
+      map.addLayer({
+        id: "layer-route-lines",
+        type: "line",
+        source: SOURCE_IDS.routeLines,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": ["case", ["get", "isWalk"], 3.8, 5.2],
+          "line-opacity": 0.95,
+        },
+      });
+    }
+
+    // 7) Rota durak noktaları (waypoints)
+    if (!map.getLayer("layer-route-points")) {
+      map.addLayer({
+        id: "layer-route-points",
+        type: "circle",
+        source: SOURCE_IDS.routePoints,
+        paint: {
+          "circle-radius": 8,
+          "circle-color": ["get", "color"],
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": "#FFFFFF",
+        },
+      });
+    }
+
+    // 8) Grup etkinliği canlı konumlar / taslak noktalar
+    if (!map.getLayer("layer-event-points")) {
+      map.addLayer({
+        id: "layer-event-points",
+        type: "circle",
+        source: SOURCE_IDS.eventPoints,
+        paint: {
+          "circle-radius": 7,
+          "circle-color": ["get", "color"],
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": "#FFFFFF",
+        },
+      });
+    }
+
+    // 9) Trafik olayları (TomTom incidents)
+    if (!map.getLayer("layer-incidents")) {
+      map.addLayer({
+        id: "layer-incidents",
+        type: "circle",
+        source: SOURCE_IDS.incidents,
+        paint: {
+          "circle-radius": 7.5,
+          "circle-color": ["get", "color"],
+          "circle-stroke-width": 2.2,
+          "circle-stroke-color": "#FFFFFF",
+        },
+      });
+    }
+
+    // 10) Kullanıcı konumu + doğruluk halkası
+    if (!map.getLayer("layer-user-halo")) {
+      map.addLayer({
+        id: "layer-user-halo",
+        type: "circle",
+        source: SOURCE_IDS.userLocation,
+        paint: {
+          "circle-radius": 22,
+          "circle-color": "#0284C7",
+          "circle-opacity": 0.18,
+          "circle-stroke-width": 1.2,
+          "circle-stroke-color": "#0284C7",
+          "circle-stroke-opacity": 0.45,
+        },
+      });
+    }
+    if (!map.getLayer("layer-user-dot")) {
+      map.addLayer({
+        id: "layer-user-dot",
+        type: "circle",
+        source: SOURCE_IDS.userLocation,
+        paint: {
+          "circle-radius": 7,
+          "circle-color": "#0284C7",
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#FFFFFF",
+        },
+      });
+    }
+
+    // 11) Gönderiler / kullanıcı raporları
+    if (!map.getLayer("layer-posts")) {
+      map.addLayer({
+        id: "layer-posts",
+        type: "circle",
+        source: SOURCE_IDS.posts,
+        paint: {
+          "circle-radius": ["case", ["get", "isSelected"], 11, 8],
+          "circle-color": ["get", "color"],
+          "circle-stroke-width": ["case", ["get", "isSelected"], 3.5, 2.5],
+          "circle-stroke-color": "#FFFFFF",
+        },
+      });
+    }
+
+    // 12) Aranan mekan
+    if (!map.getLayer("layer-searched-place")) {
+      map.addLayer({
+        id: "layer-searched-place",
+        type: "circle",
+        source: SOURCE_IDS.searchedPlace,
+        paint: {
+          "circle-radius": 10,
+          "circle-color": "#D97706",
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#FFFFFF",
+        },
+      });
+    }
+  };
+
+  // Harita başlatma ve cleanup
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || mapRef.current) return;
+
+    const initialStyle = buildMapLibreStyle({
+      basemapId,
+      theme,
+      showTraffic,
+    });
+
+    const map = new maplibregl.Map({
+      container,
+      style: initialStyle,
+      center: [ISTANBUL_CENTER[1], ISTANBUL_CENTER[0]],
+      zoom: ISTANBUL_DEFAULT_ZOOM,
+      attributionControl: { compact: true },
+    });
+
+    mapRef.current = map;
+
+    const closePopup = () => {
+      if (popupRef.current) {
+        popupRef.current.remove();
+        popupRef.current = null;
+      }
+    };
+
+    const handleLoad = () => {
+      styleReadyRef.current = true;
+      ensureOverlayLayers(map);
+      setStyleVersion((v) => v + 1);
+    };
+
+    map.on("load", handleLoad);
+
+    map.on("moveend", () => {
+      const c = map.getCenter();
+      callbacksRef.current.onViewportCenterChange?.(c.lat, c.lng);
+    });
+
+    // Tıklama etkileşimleri
+    map.on("click", (e: MapMouseEvent) => {
+      const cb = callbacksRef.current;
+      if (cb.eventDrawMode !== "none") {
+        cb.onMapClickForEventRoute(e.lngLat.lat, e.lngLat.lng);
+        return;
+      }
+
+      const clickableLayers = [
+        "layer-posts",
+        "layer-incidents",
+        "layer-rail-stations",
+        "layer-rail-active",
+        "layer-rail-construction",
+        "layer-user-dot",
+        "layer-searched-place",
+      ].filter((id) => Boolean(map.getLayer(id)));
+
+      const hits =
+        clickableLayers.length > 0
+          ? map.queryRenderedFeatures(e.point, { layers: clickableLayers })
+          : [];
+
+      if (hits.length === 0) {
+        if (cb.routeMode) {
+          cb.onMapClickForRoute(e.lngLat.lat, e.lngLat.lng);
+        }
+        return;
+      }
+
+      const top = hits[0];
+      const layerId = top.layer.id;
+      const props = (top.properties ?? {}) as Record<string, unknown>;
+      closePopup();
+
+      if (layerId === "layer-posts") {
+        const postId = String(props.id ?? "");
+        const post = cb.posts.find((p) => p.id === postId);
+        if (!post) return;
+        cb.onSelectPost(post.id);
+
+        const wrap = document.createElement("div");
+        wrap.className = "p-1 text-xs min-w-[180px]";
+        wrap.innerHTML = `
+          <div style="font-weight:700;color:#0F2942;margin-bottom:2px;">${escapeHtml(post.title)}</div>
+          <div style="color:#475569;font-size:11px;margin-bottom:6px;">@${escapeHtml(post.username)} · ${escapeHtml(String(post.district || "İstanbul"))}</div>
+        `;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Detayı Aç";
+        btn.style.cssText =
+          "background:#0F2942;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;";
+        btn.onclick = () => cb.onSelectPost(post.id);
+        wrap.appendChild(btn);
+
+        popupRef.current = new maplibregl.Popup({ offset: 14, maxWidth: "260px" })
+          .setLngLat([post.lng, post.lat])
+          .setDOMContent(wrap)
+          .addTo(map);
+        return;
+      }
+
+      if (layerId === "layer-incidents") {
+        const incId = String(props.id ?? "");
+        const inc = cb.trafficIncidents.find((i) => i.id === incId);
+        if (!inc) return;
+        const wrap = document.createElement("div");
+        wrap.className = "p-1 text-xs min-w-[180px]";
+        wrap.innerHTML = `
+          <div style="font-weight:700;color:#E11D48;margin-bottom:2px;">${escapeHtml(inc.title)}</div>
+          <div style="color:#475569;font-size:11px;margin-bottom:6px;">${escapeHtml(inc.description)}</div>
+        `;
+        if (cb.onAddPostAtIncident) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = "Olay Bildir";
+          btn.style.cssText =
+            "background:#E11D48;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;";
+          btn.onclick = () => cb.onAddPostAtIncident?.(inc);
+          wrap.appendChild(btn);
+        }
+        popupRef.current = new maplibregl.Popup({ offset: 12, maxWidth: "260px" })
+          .setLngLat([inc.lng, inc.lat])
+          .setDOMContent(wrap)
+          .addTo(map);
+        return;
+      }
+
+      if (layerId === "layer-rail-stations") {
+        const name = String(props.name ?? "İstasyon");
+        const status =
+          props.status === "construction" ? "İnşaat / Planlanan" : "Aktif İstasyon";
+        const lineCodes = String(props.lineCodes ?? "");
+        if (props.status === "construction") {
+          cb.onConstructionNotice(name);
+        }
+        popupRef.current = new maplibregl.Popup({ offset: 10 })
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-size:12px;padding:2px;">
+              <div style="font-weight:700;color:#0F2942;">${escapeHtml(name)}</div>
+              <div style="color:#475569;font-size:11px;">${escapeHtml(status)}${lineCodes ? ` · ${escapeHtml(lineCodes)}` : ""}</div>
+            </div>`
+          )
+          .addTo(map);
+        return;
+      }
+
+      if (layerId === "layer-rail-active" || layerId === "layer-rail-construction") {
+        const name = String(props.name ?? "Raylı Sistem Hattı");
+        const terminals = String(props.terminals ?? "");
+        if (layerId === "layer-rail-construction") {
+          cb.onConstructionNotice(name);
+        }
+        popupRef.current = new maplibregl.Popup({ offset: 8 })
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-size:12px;padding:2px;">
+              <div style="font-weight:700;color:${escapeHtml(String(props.color || "#0F2942"))}">${escapeHtml(name)}</div>
+              <div style="color:#475569;font-size:11px;">${escapeHtml(terminals)}</div>
+            </div>`
+          )
+          .addTo(map);
+        return;
+      }
+
+      if (layerId === "layer-user-dot" && cb.onRouteFromUserLocation) {
+        const wrap = document.createElement("div");
+        wrap.className = "p-1 text-xs";
+        wrap.innerHTML = `<div style="font-weight:700;color:#0284C7;margin-bottom:4px;">Konumunuz</div>`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Buradan Rota Planla";
+        btn.style.cssText =
+          "background:#0284C7;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;";
+        btn.onclick = () => cb.onRouteFromUserLocation?.();
+        wrap.appendChild(btn);
+        popupRef.current = new maplibregl.Popup({ offset: 12 })
+          .setLngLat(e.lngLat)
+          .setDOMContent(wrap)
+          .addTo(map);
+      }
+    });
+
+    // Cursor hover göstergesi
+    const hoverLayers = [
+      "layer-posts",
+      "layer-incidents",
+      "layer-rail-stations",
+      "layer-rail-active",
+      "layer-rail-construction",
+    ];
+    map.on("mousemove", (e: MapMouseEvent) => {
+      const existing = hoverLayers.filter((id) => Boolean(map.getLayer(id)));
+      if (existing.length === 0) return;
+      const features = map.queryRenderedFeatures(e.point, { layers: existing });
+      map.getCanvas().style.cursor =
+        features.length > 0 ||
+        callbacksRef.current.routeMode ||
+        callbacksRef.current.eventDrawMode !== "none"
+          ? "pointer"
+          : "";
+    });
+
+    // ResizeObserver ile kapsayıcı değişimlerinde map.resize()
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        map.resize();
+      });
+      resizeObserver.observe(container);
+    }
+
+    const handleWindowResize = () => map.resize();
+    window.addEventListener("resize", handleWindowResize);
+
+    // Reset view ref
+    onResetViewRef?.(() => {
+      map.flyTo({
+        center: [ISTANBUL_CENTER[1], ISTANBUL_CENTER[0]],
+        zoom: ISTANBUL_DEFAULT_ZOOM,
+        duration: 600,
+      });
+    });
+
+    return () => {
+      window.removeEventListener("resize", handleWindowResize);
+      resizeObserver?.disconnect();
+      closePopup();
+      styleReadyRef.current = false;
+      map.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Tema / basemap / TomTom trafik toggle değişiminde stili güncelle
+  const firstStyleRenderRef = useRef(true);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (firstStyleRenderRef.current) {
+      firstStyleRenderRef.current = false;
+      return;
+    }
+
+    const nextStyle = buildMapLibreStyle({ basemapId, theme, showTraffic });
+    styleReadyRef.current = false;
+    map.setStyle(nextStyle);
+
+    const onStyleLoad = () => {
+      styleReadyRef.current = true;
+      ensureOverlayLayers(map);
+      setStyleVersion((v) => v + 1);
+    };
+    map.once("style.load", onStyleLoad);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basemapId, theme, showTraffic]);
+
+  // Tüm GeoJSON kaynaklarını tek merkezden senkronize et
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+
+    upsertSourceData(map, SOURCE_IDS.railLines, railGeoJson.lines);
+    upsertSourceData(map, SOURCE_IDS.railStations, railGeoJson.stations);
+    upsertSourceData(map, SOURCE_IDS.iettRoutes, iettGeoJson);
+    upsertSourceData(map, SOURCE_IDS.routeLines, routeGeoJson.lines);
+    upsertSourceData(map, SOURCE_IDS.routePoints, routeGeoJson.points);
+    upsertSourceData(map, SOURCE_IDS.eventLines, eventGeoJson.lines);
+    upsertSourceData(map, SOURCE_IDS.eventPoints, eventGeoJson.points);
+    upsertSourceData(map, SOURCE_IDS.posts, postsGeoJson);
+    upsertSourceData(map, SOURCE_IDS.incidents, incidentsGeoJson);
+    upsertSourceData(map, SOURCE_IDS.userLocation, userLocGeoJson);
+    upsertSourceData(map, SOURCE_IDS.searchedPlace, searchedPlaceGeoJson);
+  }, [
+    styleVersion,
+    railGeoJson,
+    iettGeoJson,
+    routeGeoJson,
+    eventGeoJson,
+    postsGeoJson,
+    incidentsGeoJson,
+    userLocGeoJson,
+    searchedPlaceGeoJson,
+  ]);
+
+  // Sidebar / layout resize tetiği
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const t = window.setTimeout(() => map.resize(), 80);
+    return () => window.clearTimeout(t);
+  }, [mapResizeTick]);
+
+  // Seçili gönderiye odaklan
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedPostId) return;
+    const post = posts.find((p) => p.id === selectedPostId);
+    if (!post) return;
+    map.flyTo({ center: [post.lng, post.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
+  }, [selectedPostId, selectionTick, posts]);
+
+  // Odaklanılan metro hattına fitBounds
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusedLine || !effectiveRailNetwork) return;
+    const stationMap = new Map(effectiveRailNetwork.stations.map((s) => [s.id, s]));
+    const pts = focusedLine.stationIds
+      .map((id) => stationMap.get(id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+    if (pts.length === 0) return;
+    const bounds = new maplibregl.LngLatBounds();
+    pts.forEach((p) => bounds.extend([p.lng, p.lat]));
+    map.fitBounds(bounds, { padding: 56, duration: 700, maxZoom: 14 });
+  }, [focusedLine, focusLineTick, effectiveRailNetwork]);
+
+  // Aranan mekana odaklan + popup
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !searchedPlace) return;
+    map.flyTo({
+      center: [searchedPlace.lng, searchedPlace.lat],
+      zoom: Math.max(map.getZoom(), 15),
+      duration: 600,
+    });
+
+    const wrap = document.createElement("div");
+    wrap.className = "p-1 text-xs min-w-[190px]";
+    wrap.innerHTML = `
+      <div style="font-weight:700;color:#0F2942;margin-bottom:2px;">${escapeHtml(searchedPlace.name)}</div>
+      <div style="color:#475569;font-size:11px;margin-bottom:6px;">${escapeHtml(searchedPlace.displayName)}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    `;
+    const btnRow = wrap.querySelector("div:last-child")!;
+    const addPostBtn = document.createElement("button");
+    addPostBtn.type = "button";
+    addPostBtn.textContent = "Gönderi Ekle";
+    addPostBtn.style.cssText =
+      "background:#0F2942;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;";
+    addPostBtn.onclick = () => onAddPostAtLocation(searchedPlace);
+
+    const addWpBtn = document.createElement("button");
+    addWpBtn.type = "button";
+    addWpBtn.textContent = "Rotaya Ekle";
+    addWpBtn.style.cssText =
+      "background:#D97706;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;";
+    addWpBtn.onclick = () => onAddWaypointFromPlace(searchedPlace);
+
+    btnRow.appendChild(addPostBtn);
+    btnRow.appendChild(addWpBtn);
+
+    popupRef.current?.remove();
+    popupRef.current = new maplibregl.Popup({ offset: 14, maxWidth: "260px" })
+      .setLngLat([searchedPlace.lng, searchedPlace.lat])
+      .setDOMContent(wrap)
+      .addTo(map);
+  }, [searchedPlace, searchTick, onAddPostAtLocation, onAddWaypointFromPlace]);
+
+  // Kullanıcı konum takibi
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !userLocation || (!isTrackingUser && userFollowTick === 0)) return;
+    map.flyTo({
+      center: [userLocation.lng, userLocation.lat],
+      zoom: Math.max(map.getZoom(), 14.5),
+      duration: 500,
+    });
+  }, [userLocation, isTrackingUser, userFollowTick]);
 
   return (
-    <div className="relative h-full w-full bg-slate-200 dark:bg-slate-950">
-      <MapContainer
-        center={ISTANBUL_CENTER}
-        zoom={ISTANBUL_DEFAULT_ZOOM}
-        scrollWheelZoom
-        zoomControl={false}
-        className={`h-full w-full istanbul-map-container ${
-          routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""
-        }`}
-      >
-        <TileLayer
-          key={`base-${activeBasemap.id}-${isTomTomBase ? "tt" : "osm"}`}
-          attribution={resolvedAttribution}
-          url={resolvedTileUrl}
-          maxZoom={activeBasemap.maxZoom}
-          zIndex={1}
-          eventHandlers={{
-            tileerror: () => {
-              if (failedTileWarnedId === activeBasemap.id) return;
-              setFailedTileWarnedId(activeBasemap.id);
-              console.warn(
-                `Altlık harita (${activeBasemap.label}) yüklenirken karo hatası oluştu.`
-              );
-              if (isTomTomBase) {
-                setUseOsmFallback(true);
-              }
-            },
-          }}
-        />
+    <div className="relative h-full w-full overflow-hidden">
+      <div ref={containerRef} className="h-full w-full" />
 
-        {activeBasemap.overlayUrl && (
-          <TileLayer
-            key={`overlay-${activeBasemap.id}`}
-            url={activeBasemap.overlayUrl}
-            maxZoom={activeBasemap.maxZoom}
-            zIndex={2}
-            opacity={0.95}
-          />
-        )}
+      {/* Sağ alt yakınlaştırma / konum / sıfırlama kontrolleri */}
+      <div className="pointer-events-auto absolute bottom-20 right-3 z-[1050] flex flex-col items-end gap-2 sm:bottom-5 sm:right-4">
+        {layersFab}
 
-        <UserLocationFollower
-          userLocation={userLocation}
-          userFollowTick={userFollowTick}
-        />
-
-        <MapResizeSync resizeTick={mapResizeTick} />
-
-        {userLocation && (
-          <>
-            <Circle
-              center={[userLocation.lat, userLocation.lng]}
-              radius={Math.min(Math.max(userLocation.accuracy, 15), 250)}
-              pathOptions={{
-                color: "#2563eb",
-                weight: 1.5,
-                fillColor: "#3b82f6",
-                fillOpacity: 0.16,
-              }}
-            />
-            <Marker
-              position={[userLocation.lat, userLocation.lng]}
-              icon={userGpsIcon}
-              zIndexOffset={1350}
-            >
-              <Popup className="istanbul-dark-popup" maxWidth={220}>
-                <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
-                  <p className="font-bold text-blue-600 dark:text-blue-400">
-                    Canlı Konumunuz
-                  </p>
-                  <p className="font-mono text-[10px] text-slate-500">
-                    ±{Math.round(userLocation.accuracy)}m hassasiyet
-                  </p>
-                  {onRouteFromUserLocation && (
-                    <button
-                      type="button"
-                      onClick={onRouteFromUserLocation}
-                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-500"
-                    >
-                      <RouteIcon className="h-3 w-3" />
-                      Buradan Rota Çiz
-                    </button>
-                  )}
-                </div>
-              </Popup>
-            </Marker>
-          </>
-        )}
-
-        {showTrafficIncidents &&
-          trafficIncidents.map((inc) => {
-            const color =
-              inc.severity === "high"
-                ? "#ef4444"
-                : inc.severity === "medium"
-                ? "#f59e0b"
-                : "#eab308";
-            return (
-              <CircleMarker
-                key={`tt-inc-${inc.id}`}
-                center={[inc.lat, inc.lng]}
-                radius={7}
-                pathOptions={{
-                  color: "#ffffff",
-                  weight: 2,
-                  fillColor: color,
-                  fillOpacity: 0.95,
-                }}
-              >
-                <Popup className="istanbul-dark-popup" maxWidth={240}>
-                  <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
-                    <div className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                      <AlertTriangle className="h-3 w-3" />
-                      Trafik Olayı
-                    </div>
-                    <p className="font-semibold text-slate-900 dark:text-white">
-                      {inc.title}
-                    </p>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                      {inc.description}
-                    </p>
-                    {onAddPostAtIncident && (
-                      <button
-                        type="button"
-                        onClick={() => onAddPostAtIncident(inc)}
-                        className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-lg bg-teal-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-teal-500"
-                      >
-                        <Plus className="h-3 w-3" />
-                        Anı / Yorum Ekle
-                      </button>
-                    )}
-                  </div>
-                </Popup>
-              </CircleMarker>
-            );
-          })}
-
-        {showTraffic && tomtomKey && (
-          <TomTomTrafficLayer
-            apiKey={tomtomKey}
-            onTrafficError={onTrafficError}
-          />
-        )}
-
-        <MapController
-          selectedPost={selectedPost}
-          selectionTick={selectionTick}
-          searchedPlace={searchedPlace}
-          searchTick={searchTick}
-          focusedLine={focusedLine}
-          focusLineTick={focusLineTick}
-          stationMap={stationMap}
-          transitItinerary={transitItinerary}
-          plannerMode={plannerMode}
-          routeMode={routeMode}
-          eventDrawMode={eventDrawMode}
-          activeEvent={activeEvent}
-          markerRefs={markerRefs}
-          searchMarkerRef={searchMarkerRef}
-          onMapClickForRoute={onMapClickForRoute}
-          onMapClickForEventRoute={onMapClickForEventRoute}
-          onViewportCenterChange={onViewportCenterChange}
-          onResetViewRef={onResetViewRef}
-        />
-
-        <ZoomControlButtons
-          onLocateMe={onLocateMe}
-          isTrackingUser={isTrackingUser}
-          isLocatingUser={isLocatingUser}
-          layersFab={layersFab}
-        />
-
-        {/* İETT Hat Güzergahları Katmanı */}
-        {showIettRoutes &&
-          iettRoutes.map((route) => (
-            <Polyline
-              key={`iett-${route.code}`}
-              positions={route.coordinates}
-              renderer={canvasRenderer}
-              pathOptions={{
-                color: "#f59e0b",
-                weight: 2.2,
-                opacity: 0.45,
-              }}
-            >
-              <Popup className="istanbul-dark-popup" maxWidth={260}>
-                <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 font-mono font-bold text-amber-700 dark:text-amber-300">
-                      <Bus className="h-3 w-3" />
-                      {route.code}
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {route.direction || "Güzergah"}
-                    </span>
-                  </div>
-                  <p className="font-semibold text-slate-900 dark:text-white">
-                    {route.name}
-                  </p>
-                  {route.routeName && (
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                      {route.routeName}
-                    </p>
-                  )}
-                </div>
-              </Popup>
-            </Polyline>
-          ))}
-
-        {/* YAPIMI DEVAM EDEN RAYLI SİSTEM HATLARI (Düşük Opaklık 0.35 + Kesikli) */}
-        {showRailNetwork &&
-          showConstructionLines &&
-          constructionRailLines.map((line) => {
-            const coords = line.stationIds
-              .map((sid) => stationMap.get(sid))
-              .filter((s): s is RailNetworkStation => Boolean(s))
-              .map((s): [number, number] => [s.lat, s.lng]);
-            if (coords.length < 2) return null;
-
-            return (
-              <Polyline
-                key={`rail-const-${line.id}`}
-                positions={coords}
-                pathOptions={{
-                  color: line.color,
-                  weight: 3.5,
-                  opacity: 0.35,
-                  dashArray: "7 7",
-                }}
-                eventHandlers={{
-                  click: () => onConstructionNotice(line.name),
-                }}
-              >
-                <Tooltip sticky>
-                  <span className="text-xs font-semibold">
-                    {line.code} · {line.terminals} (Yapımı Devam Ediyor)
-                  </span>
-                </Tooltip>
-                <Popup className="istanbul-dark-popup" maxWidth={270}>
-                  <div className="space-y-2 text-xs text-slate-900 dark:text-slate-100">
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-300">
-                      <AlertCircle className="h-3 w-3" />
-                      Yapımı Devam Ediyor (Henüz Açılmadı)
-                    </div>
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                      {line.name}
-                    </p>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                      Güzergah: <strong>{line.terminals}</strong>
-                    </p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Bu hat işletmeye açılmadığı için aktif rota hesaplamasına
-                      dahil edilmez.
-                    </p>
-                  </div>
-                </Popup>
-              </Polyline>
-            );
-          })}
-
-        {/* MEVCUT (İŞLETMEDEKİ) RAYLI SİSTEM HATLARI (Canlı Opaklık 0.95 + Kalın) */}
-        {showRailNetwork &&
-          activeRailLines.map((line) => {
-            const coords = line.stationIds
-              .map((sid) => stationMap.get(sid))
-              .filter((s): s is RailNetworkStation => Boolean(s))
-              .map((s): [number, number] => [s.lat, s.lng]);
-
-            const spurCoords = line.spurStationIds
-              ? line.spurStationIds
-                  .map((sid) => stationMap.get(sid))
-                  .filter((s): s is RailNetworkStation => Boolean(s))
-                  .map((s): [number, number] => [s.lat, s.lng])
-              : [];
-
-            return (
-              <Fragment key={`rail-act-${line.id}`}>
-                {coords.length >= 2 && (
-                  <Polyline
-                    positions={coords}
-                    pathOptions={{
-                      color: line.color,
-                      weight: line.type === "Metrobüs" ? 3.5 : 4.5,
-                      opacity: line.type === "Metrobüs" ? 0.8 : 0.95,
-                    }}
-                  >
-                    <Tooltip sticky>
-                      <span className="text-xs font-semibold">
-                        {line.code} · {line.terminals}
-                      </span>
-                    </Tooltip>
-                    <Popup className="istanbul-dark-popup" maxWidth={270}>
-                      <div className="space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-                            style={{ backgroundColor: line.color }}
-                          >
-                            <TrainFront className="h-3 w-3" />
-                            {line.code}
-                          </span>
-                          <span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                            İşletmede · {line.stationIds.length} durak
-                          </span>
-                        </div>
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                          {line.name}
-                        </p>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                          Başlangıç–Bitiş: <strong>{line.terminals}</strong>
-                        </p>
-                      </div>
-                    </Popup>
-                  </Polyline>
-                )}
-
-                {spurCoords.length >= 2 && (
-                  <Polyline
-                    positions={spurCoords}
-                    pathOptions={{
-                      color: line.color,
-                      weight: 4.5,
-                      opacity: 0.95,
-                    }}
-                  >
-                    <Tooltip sticky>
-                      <span className="text-xs font-semibold">
-                        {line.code} · Sanayi Mah. – Seyrantepe Kolu
-                      </span>
-                    </Tooltip>
-                  </Polyline>
-                )}
-              </Fragment>
-            );
-          })}
-
-        {/* İSTASYONLAR, TERMİNALLER VE AKTARMA HALKALARI */}
-        {showRailNetwork &&
-          railNetwork?.stations.map((station) => {
-            const isConstructionOnly = station.status === "construction";
-            if (isConstructionOnly && !showConstructionLines) return null;
-
-            const primaryColor = isConstructionOnly
-              ? lineMap.get(station.constructionLineIds[0])?.color ?? "#94a3b8"
-              : lineMap.get(station.activeLineIds[0])?.color ?? "#14b8a6";
-
-            const activeLineObjects = station.activeLineIds
-              .map((lid) => lineMap.get(lid))
-              .filter((l): l is RailLine => Boolean(l));
-
-            const constructionLineObjects = station.constructionLineIds
-              .map((lid) => lineMap.get(lid))
-              .filter((l): l is RailLine => Boolean(l));
-
-            const stationPopup = (
-              <Popup className="istanbul-dark-popup" maxWidth={275}>
-                <div className="space-y-2 text-xs text-slate-900 dark:text-slate-100">
-                  {isConstructionOnly ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-300">
-                      <AlertCircle className="h-3 w-3" />
-                      Yapımı Devam Ediyor (Henüz Açılmadı)
-                    </span>
-                  ) : station.isTransfer ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">
-                      <Repeat className="h-3 w-3" />
-                      Aktarma İstasyonu
-                    </span>
-                  ) : station.isTerminal ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-                      Hat Başı / Sonu
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-medium text-teal-700 dark:text-teal-300">
-                      İstasyon / Durak
-                    </span>
-                  )}
-
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    {station.name}
-                  </p>
-
-                  {activeLineObjects.length > 0 && (
-                    <div className="space-y-1">
-                      <p className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                        Geçen Aktif Hatlar
-                      </p>
-                      <div className="flex flex-wrap gap-1">
-                        {activeLineObjects.map((l) => (
-                          <span
-                            key={l.id}
-                            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-                            style={{ backgroundColor: l.color }}
-                          >
-                            {l.code}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {showConstructionLines && constructionLineObjects.length > 0 && (
-                    <div className="space-y-1 border-t border-slate-200 pt-1.5 dark:border-slate-800">
-                      <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">
-                        Yapımı Devam Eden Hat Bağlantısı:
-                      </p>
-                      <div className="flex flex-wrap gap-1">
-                        {constructionLineObjects.map((l) => (
-                          <span
-                            key={l.id}
-                            className="inline-flex items-center rounded-full border border-dashed px-2 py-0.5 text-[10px] font-semibold opacity-75"
-                            style={{ borderColor: l.color, color: l.color }}
-                          >
-                            {l.code}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </Popup>
-            );
-
-            if (isConstructionOnly) {
-              return (
-                <CircleMarker
-                  key={station.id}
-                  center={[station.lat, station.lng]}
-                  radius={3.8}
-                  renderer={canvasRenderer}
-                  pathOptions={{
-                    color: primaryColor,
-                    weight: 1.5,
-                    opacity: 0.35,
-                    fillColor: "#ffffff",
-                    fillOpacity: 0.35,
-                  }}
-                  eventHandlers={{
-                    click: () => onConstructionNotice(station.name),
-                  }}
-                >
-                  <Tooltip>
-                    <span className="text-xs">
-                      {station.name} (Yapımı Devam Ediyor)
-                    </span>
-                  </Tooltip>
-                  {stationPopup}
-                </CircleMarker>
-              );
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-slate-900/90">
+          <button
+            type="button"
+            onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
+            aria-label="Yakınlaştır"
+            className="flex h-9 w-9 items-center justify-center text-[#0F2942] hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <div className="h-px bg-slate-200/80 dark:bg-white/10" />
+          <button
+            type="button"
+            onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
+            aria-label="Uzaklaştır"
+            className="flex h-9 w-9 items-center justify-center text-[#0F2942] hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <div className="h-px bg-slate-200/80 dark:bg-white/10" />
+          <button
+            type="button"
+            onClick={() =>
+              mapRef.current?.flyTo({
+                center: [ISTANBUL_CENTER[1], ISTANBUL_CENTER[0]],
+                zoom: ISTANBUL_DEFAULT_ZOOM,
+                duration: 500,
+              })
             }
-
-            if (station.isTransfer) {
-              // Çift / Birleşik Aktarma Halkası
-              return (
-                <Fragment key={station.id}>
-                  <CircleMarker
-                    center={[station.lat, station.lng]}
-                    radius={7.5}
-                    renderer={canvasRenderer}
-                    pathOptions={{
-                      color: "#0f172a",
-                      weight: 2.2,
-                      fillColor: "#ffffff",
-                      fillOpacity: 1,
-                    }}
-                  >
-                    <Tooltip>
-                      <span className="text-xs font-semibold">
-                        {station.name} (
-                        {activeLineObjects.map((l) => l.code).join(" · ")})
-                      </span>
-                    </Tooltip>
-                    {stationPopup}
-                  </CircleMarker>
-                  <CircleMarker
-                    center={[station.lat, station.lng]}
-                    radius={3.8}
-                    renderer={canvasRenderer}
-                    interactive={false}
-                    pathOptions={{
-                      color: primaryColor,
-                      weight: 2,
-                      fillColor: "#ffffff",
-                      fillOpacity: 1,
-                    }}
-                  />
-                </Fragment>
-              );
-            }
-
-            if (station.isTerminal) {
-              // Hat Başı-Sonu (Terminal)
-              return (
-                <CircleMarker
-                  key={station.id}
-                  center={[station.lat, station.lng]}
-                  radius={5.5}
-                  renderer={canvasRenderer}
-                  pathOptions={{
-                    color: "#ffffff",
-                    weight: 2,
-                    fillColor: "#0f172a",
-                    fillOpacity: 1,
-                  }}
-                >
-                  <Tooltip>
-                    <span className="text-xs font-semibold">
-                      {station.name} (
-                      {activeLineObjects.map((l) => l.code).join(" · ")})
-                    </span>
-                  </Tooltip>
-                  {stationPopup}
-                </CircleMarker>
-              );
-            }
-
-            // Normal İstasyon-Durak
-            return (
-              <CircleMarker
-                key={station.id}
-                center={[station.lat, station.lng]}
-                radius={3.8}
-                renderer={canvasRenderer}
-                pathOptions={{
-                  color: primaryColor,
-                  weight: 2,
-                  fillColor: "#ffffff",
-                  fillOpacity: 0.96,
-                }}
-              >
-                <Tooltip>
-                  <span className="text-xs">
-                    {station.name} (
-                    {activeLineObjects.map((l) => l.code).join(" · ")})
-                  </span>
-                </Tooltip>
-                {stationPopup}
-              </CircleMarker>
-            );
-          })}
-
-        {/* ADIM ADIM TOPLU TAŞIMA ROTA ÇİZİMİ */}
-        {plannerMode === "transit" &&
-          transitItinerary &&
-          transitItinerary.steps.map((step) => {
-            if (step.coordinates.length < 2) return null;
-            const isWalkOrTransfer =
-              step.kind === "walk" || step.kind === "transfer";
-            return (
-              <Polyline
-                key={`itin-line-${step.id}`}
-                positions={step.coordinates}
-                pathOptions={{
-                  color: isWalkOrTransfer
-                    ? "#38bdf8"
-                    : step.lineColor ?? "#14b8a6",
-                  weight: isWalkOrTransfer ? 4 : 7,
-                  opacity: 0.98,
-                  dashArray: isWalkOrTransfer ? "6 8" : undefined,
-                }}
-              >
-                <Tooltip sticky>
-                  <span className="text-xs font-semibold">
-                    {step.title} · {step.durationMin} dk
-                  </span>
-                </Tooltip>
-              </Polyline>
-            );
-          })}
-
-        {/* KENDİM OLUŞTUR (ÖZEL ROTA) ADIM ÇİZİMLERİ */}
-        {plannerMode === "custom" &&
-          customRouteSteps.length > 0 &&
-          customRouteSteps.map((step, idx) => {
-            if (step.coordinates.length < 2) return null;
-            const isWalk = step.vehicle === "walk";
-            const startPt = step.coordinates[0];
-            const endPt = step.coordinates[step.coordinates.length - 1];
-            return (
-              <Fragment key={`custom-step-${step.id}`}>
-                <Polyline
-                  positions={step.coordinates}
-                  pathOptions={{
-                    color: step.lineColor || "#f59e0b",
-                    weight: isWalk ? 4 : 6,
-                    opacity: isWalk ? 0.85 : 0.95,
-                    dashArray: isWalk ? "7 7" : undefined,
-                  }}
-                >
-                  <Tooltip sticky>
-                    <span className="text-xs font-semibold">
-                      {idx + 1}. {step.lineCode}: {step.fromStop} → {step.toStop} ({step.estimatedDurationMin} dk)
-                    </span>
-                  </Tooltip>
-                </Polyline>
-                <CircleMarker
-                  center={startPt}
-                  radius={5}
-                  pathOptions={{
-                    color: "#020617",
-                    weight: 2,
-                    fillColor: step.lineColor || "#10b981",
-                    fillOpacity: 1,
-                  }}
-                >
-                  <Tooltip>{step.fromStop}</Tooltip>
-                </CircleMarker>
-                <CircleMarker
-                  center={endPt}
-                  radius={5}
-                  pathOptions={{
-                    color: "#020617",
-                    weight: 2,
-                    fillColor: step.lineColor || "#f59e0b",
-                    fillOpacity: 1,
-                  }}
-                >
-                  <Tooltip>{step.toStop}</Tooltip>
-                </CircleMarker>
-              </Fragment>
-            );
-          })}
-
-        {/* MANUEL / OSRM KARAYOLU ROTA ÇİZİMİ */}
-        {plannerMode === "manual" &&
-          routeData &&
-          routeData.coordinates.length >= 2 && (
-            <Polyline
-              positions={routeData.coordinates}
-              pathOptions={{
-                color: routeData.isFallback ? "#f59e0b" : "#14b8a6",
-                weight: 5,
-                opacity: 0.92,
-                dashArray: routeData.isFallback ? "8 8" : undefined,
-              }}
-            />
-          )}
-
-        {/* Rota Noktaları */}
-        {waypoints.map((wp, idx) => {
-          const label =
-            idx === 0
-              ? "A"
-              : idx === waypoints.length - 1
-              ? "B"
-              : String(idx);
-          const variant =
-            idx === 0
-              ? "start"
-              : idx === waypoints.length - 1
-              ? "end"
-              : "mid";
-          return (
-            <Marker
-              key={wp.id}
-              position={[wp.lat, wp.lng]}
-              icon={createWaypointIcon(label, variant)}
-              zIndexOffset={1200}
-            >
-              <Popup className="istanbul-dark-popup" maxWidth={220}>
-                <div className="text-xs text-slate-900 dark:text-slate-100">
-                  <p className="font-semibold text-slate-900 dark:text-white">
-                    {wp.label}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                    {wp.lat.toFixed(5)}, {wp.lng.toFixed(5)}
-                  </p>
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
-
-        {/* AKTİF GRUP ETKİNLİĞİ ROTASI & TASLAK ÇİZİM */}
-        {eventDrawMode === "none" &&
-          activeEvent &&
-          activeEvent.routeData.coordinates.length >= 2 && (
+            aria-label="İstanbul görünümüne sıfırla"
+            className="flex h-9 w-9 items-center justify-center text-[#0F2942] hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+          {onLocateMe && (
             <>
-              <Polyline
-                positions={activeEvent.routeData.coordinates}
-                pathOptions={{
-                  color: "#ec4899",
-                  weight: 6,
-                  opacity: 0.95,
-                }}
+              <div className="h-px bg-slate-200/80 dark:bg-white/10" />
+              <button
+                type="button"
+                onClick={onLocateMe}
+                aria-label="Konumumu bul"
+                className="flex h-9 w-9 items-center justify-center text-[#0284C7] hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-slate-800"
               >
-                <Tooltip sticky>
-                  <span className="text-xs font-semibold">
-                    {activeEvent.title} · {activeEvent.routeData.distanceKm} km
-                  </span>
-                </Tooltip>
-              </Polyline>
-              {activeEvent.routeData.waypoints.map((wp, idx) => (
-                <Marker
-                  key={`ev-wp-${wp.id}`}
-                  position={[wp.lat, wp.lng]}
-                  icon={createWaypointIcon(
-                    idx === 0
-                      ? "A"
-                      : idx === activeEvent.routeData.waypoints.length - 1
-                      ? "B"
-                      : String(idx),
-                    idx === 0
-                      ? "start"
-                      : idx === activeEvent.routeData.waypoints.length - 1
-                      ? "end"
-                      : "mid"
-                  )}
-                  zIndexOffset={1250}
-                />
-              ))}
+                {isLocatingUser ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Crosshair className="h-4 w-4" />
+                )}
+              </button>
             </>
           )}
-
-        {eventDrawMode !== "none" && draftEventWaypoints.length > 0 && (
-          <>
-            {draftEventWaypoints.length >= 2 && (
-              <Polyline
-                positions={draftEventWaypoints.map((w) => [w.lat, w.lng])}
-                pathOptions={{
-                  color: "#f59e0b",
-                  weight: 5,
-                  opacity: 0.9,
-                  dashArray: "7 7",
-                }}
-              />
-            )}
-            {draftEventWaypoints.map((wp, idx) => (
-              <Marker
-                key={`draft-wp-${wp.id}`}
-                position={[wp.lat, wp.lng]}
-                icon={createWaypointIcon(
-                  idx === 0
-                    ? "A"
-                    : idx === draftEventWaypoints.length - 1
-                    ? "B"
-                    : String(idx),
-                  idx === 0
-                    ? "start"
-                    : idx === draftEventWaypoints.length - 1
-                    ? "end"
-                    : "mid"
-                )}
-                zIndexOffset={1280}
-              />
-            ))}
-          </>
-        )}
-
-        {/* GRUP ETKİNLİĞİ CANLI KATILIMCI KONUMLARI */}
-        {liveLocations.map((loc) => (
-          <Marker
-            key={`live-${loc.userId}`}
-            position={[loc.lat, loc.lng]}
-            icon={createLiveAvatarIcon(loc.username)}
-            zIndexOffset={1350}
-          >
-            <Tooltip permanent direction="top" offset={[0, -16]}>
-              <span className="text-[10px] font-bold">@{loc.username}</span>
-            </Tooltip>
-            <Popup className="istanbul-dark-popup" maxWidth={200}>
-              <div className="text-xs text-slate-900 dark:text-slate-100">
-                <p className="font-bold text-emerald-600 dark:text-emerald-300">
-                  ● Canlı Konum
-                </p>
-                <p className="font-semibold">@{loc.username}</p>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-
-        {/* Nominatim ile Aranan Konum Pini */}
-        {searchedPlace && (
-          <Marker
-            position={[searchedPlace.lat, searchedPlace.lng]}
-            icon={searchIcon}
-            zIndexOffset={1100}
-            ref={searchMarkerRef}
-          >
-            <Popup className="istanbul-dark-popup" maxWidth={260} minWidth={220}>
-              <div className="space-y-2.5 text-xs text-slate-900 dark:text-slate-100">
-                <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                    <MapPin className="h-3 w-3" />
-                    Aranan Konum
-                  </span>
-                  <h4 className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                    {searchedPlace.name}
-                  </h4>
-                  <p className="line-clamp-2 text-[11px] text-slate-600 dark:text-slate-400">
-                    {searchedPlace.displayName}
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onAddPostAtLocation(searchedPlace)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Buraya Deneyim Ekle
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onAddWaypointFromPlace(searchedPlace)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
-                  >
-                    <RouteIcon className="h-3.5 w-3.5" />
-                    Rota Noktası Yap
-                  </button>
-                </div>
-              </div>
-            </Popup>
-          </Marker>
-        )}
-
-        {/* Sosyal Keşif Gönderi Pinleri */}
-        {posts.map((post) => {
-          const isSelected = post.id === selectedPostId;
-          return (
-            <Marker
-              key={post.id}
-              position={[post.lat, post.lng]}
-              icon={isSelected ? activeIcon : defaultIcon}
-              zIndexOffset={isSelected ? 1000 : 100}
-              ref={(ref) => {
-                markerRefs.current[post.id] = ref;
-              }}
-              eventHandlers={{
-                click: () => onSelectPost(post.id),
-              }}
-            >
-              <Popup className="istanbul-dark-popup" maxWidth={290} minWidth={240}>
-                <div className="space-y-2 text-slate-900 dark:text-slate-100">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/20 px-2 py-0.5 text-[11px] font-medium text-teal-700 dark:text-teal-300">
-                      <MapPin className="h-3 w-3" />
-                      {post.district}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-300">
-                      <Heart className="h-3 w-3 fill-rose-500 text-rose-500 dark:fill-rose-400 dark:text-rose-400" />
-                      {post.likes}
-                    </span>
-                  </div>
-
-                  <h4 className="text-sm font-semibold leading-snug text-slate-900 dark:text-white">
-                    {post.title}
-                  </h4>
-
-                  <p className="line-clamp-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                    {post.description}
-                  </p>
-
-                  {post.transitTip && (
-                    <div className="flex items-start gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] text-amber-800 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-amber-200/90">
-                      <TrainFront className="mt-0.5 h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
-                      <span>{post.transitTip}</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      <User className="h-3 w-3" />@{post.username}
-                    </span>
-                    <span>{post.createdAt}</span>
-                  </div>
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
-      </MapContainer>
+        </div>
+      </div>
     </div>
   );
 }
