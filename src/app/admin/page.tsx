@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   FileText,
   Loader2,
   Radio,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -60,9 +61,17 @@ function formatDateTr(iso: string): string {
   });
 }
 
+interface AdminAuthError {
+  status: number;
+  message: string;
+  userId?: string | null;
+  role?: string | null;
+  source?: string;
+}
+
 export default function AdminPage() {
-  const router = useRouter();
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [authError, setAuthError] = useState<AdminAuthError | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
@@ -80,77 +89,170 @@ export default function AdminPage() {
     text: string;
   } | null>(null);
 
-  const loadOverview = useCallback(async (token: string) => {
-    setIsLoadingData(true);
-    setFeedback(null);
-    try {
-      const res = await fetch("/api/admin/overview", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
-          router.replace("/");
-          return;
+  const buildAuthHeaders = useCallback((token: string | null): HeadersInit => {
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }, []);
+
+  const loadOverview = useCallback(
+    async (
+      token: string | null,
+      fallbackUser?: { id?: string | null; role?: string | null }
+    ): Promise<boolean> => {
+      setIsLoadingData(true);
+      setFeedback(null);
+      try {
+        const res = await fetch("/api/admin/overview", {
+          headers: buildAuthHeaders(token),
+          credentials: "include",
+          cache: "no-store",
+        });
+
+        let data: {
+          error?: string;
+          userId?: string | null;
+          role?: string | null;
+          posts?: AdminPostItem[];
+          users?: AdminUserItem[];
+          reports?: AdminReportItem[];
+          reportsTableAvailable?: boolean;
+        } = {};
+
+        try {
+          data = await res.json();
+        } catch {
+          data = {};
         }
+
+        if (!res.ok) {
+          const message =
+            data.error ||
+            res.statusText ||
+            "Yönetim verileri yüklenemedi.";
+          const userId = data.userId ?? fallbackUser?.id ?? null;
+          const role =
+            data.role !== undefined ? data.role : (fallbackUser?.role ?? null);
+
+          console.warn("[/admin] /api/admin/overview başarısız:", {
+            status: res.status,
+            userId,
+            role,
+            error: message,
+          });
+
+          setAuthError({
+            status: res.status,
+            message,
+            userId,
+            role,
+            source: "/api/admin/overview",
+          });
+          setFeedback({
+            type: "error",
+            text: `HTTP ${res.status}: ${message}`,
+          });
+          return false;
+        }
+
+        setAuthError(null);
+        setPosts(data.posts ?? []);
+        setUsers(data.users ?? []);
+        setReports(data.reports ?? []);
+        setReportsTableAvailable(data.reportsTableAvailable !== false);
+        return true;
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? `Sunucuyla iletişim kurulamadı: ${err.message}`
+            : "Sunucuyla iletişim kurulamadı.";
+        console.warn("[/admin] /api/admin/overview ağ hatası:", {
+          userId: fallbackUser?.id ?? null,
+          role: fallbackUser?.role ?? null,
+          error: message,
+        });
+        setAuthError({
+          status: 500,
+          message,
+          userId: fallbackUser?.id ?? null,
+          role: fallbackUser?.role ?? null,
+          source: "/api/admin/overview",
+        });
         setFeedback({
           type: "error",
-          text: data.error || "Yönetim verileri yüklenemedi.",
+          text: `HTTP 500: ${message}`,
         });
-        return;
+        return false;
+      } finally {
+        setIsLoadingData(false);
       }
-      setPosts(data.posts ?? []);
-      setUsers(data.users ?? []);
-      setReports(data.reports ?? []);
-      setReportsTableAvailable(data.reportsTableAvailable !== false);
-    } catch {
-      setFeedback({
-        type: "error",
-        text: "Sunucuyla iletişim kurulamadı.",
+    },
+    [buildAuthHeaders]
+  );
+
+  const checkAdmin = useCallback(async () => {
+    setIsCheckingAuth(true);
+    setAuthError(null);
+
+    if (!isSupabaseConfigured) {
+      const message =
+        "Supabase ortam değişkenleri yapılandırılmamış (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).";
+      console.warn("[/admin] Supabase yapılandırılmamış:", {
+        userId: null,
+        role: null,
       });
-    } finally {
-      setIsLoadingData(false);
+      setAuthError({
+        status: 500,
+        message,
+        userId: null,
+        role: null,
+        source: "client-config",
+      });
+      setIsCheckingAuth(false);
+      return;
     }
-  }, [router]);
+
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    const session = data.session;
+
+    if (sessionError || !session?.user) {
+      console.warn("[/admin] Oturum doğrulanamadı, cookie oturumu API ile denenecek:", {
+        userId: session?.user?.id ?? null,
+        role: null,
+        error: sessionError?.message ?? null,
+      });
+      setCurrentUserId(null);
+      setAccessToken(null);
+      await loadOverview(null, { id: null, role: null });
+      setIsCheckingAuth(false);
+      return;
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", session.user.id)
+      .maybeSingle();
+
+    const clientRole = profile?.role ?? null;
+    if (profileError || clientRole !== "admin") {
+      console.warn("[/admin] İstemci yetki kontrolü başarısız (API ile doğrulanacak):", {
+        userId: session.user.id,
+        role: clientRole,
+        error: profileError?.message ?? null,
+      });
+    }
+
+    setCurrentUserId(session.user.id);
+    setAccessToken(session.access_token);
+    await loadOverview(session.access_token, {
+      id: session.user.id,
+      role: clientRole,
+    });
+    setIsCheckingAuth(false);
+  }, [loadOverview]);
 
   useEffect(() => {
-    let active = true;
-
-    async function checkAdmin() {
-      if (!isSupabaseConfigured) {
-        router.replace("/");
-        return;
-      }
-      const { data } = await supabase.auth.getSession();
-      const session = data.session;
-      if (!session?.user) {
-        router.replace("/");
-        return;
-      }
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", session.user.id)
-        .maybeSingle();
-
-      if (profile?.role !== "admin") {
-        router.replace("/");
-        return;
-      }
-
-      if (!active) return;
-      setCurrentUserId(session.user.id);
-      setAccessToken(session.access_token);
-      setIsCheckingAuth(false);
-      await loadOverview(session.access_token);
-    }
-
     void checkAdmin();
-    return () => {
-      active = false;
-    };
-  }, [router, loadOverview]);
+  }, [checkAdmin]);
 
   const handleDeletePost = async (post: AdminPostItem) => {
     if (!accessToken) return;
@@ -164,11 +266,20 @@ export default function AdminPage() {
     try {
       const res = await fetch(`/api/admin/posts/${encodeURIComponent(post.id)}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: buildAuthHeaders(accessToken),
+        credentials: "include",
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ type: "error", text: json.error || "Gönderi silinemedi." });
+        console.warn("[/admin] Gönderi silinemedi:", {
+          status: res.status,
+          userId: currentUserId,
+          error: json.error,
+        });
+        setFeedback({
+          type: "error",
+          text: `HTTP ${res.status}: ${json.error || "Gönderi silinemedi."}`,
+        });
         return;
       }
       setPosts((prev) => prev.filter((p) => p.id !== post.id));
@@ -192,11 +303,20 @@ export default function AdminPage() {
     try {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: buildAuthHeaders(accessToken),
+        credentials: "include",
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ type: "error", text: json.error || "Kullanıcı silinemedi." });
+        console.warn("[/admin] Kullanıcı silinemedi:", {
+          status: res.status,
+          userId: currentUserId,
+          error: json.error,
+        });
+        setFeedback({
+          type: "error",
+          text: `HTTP ${res.status}: ${json.error || "Kullanıcı silinemedi."}`,
+        });
         return;
       }
       setUsers((prev) => prev.filter((u) => u.id !== user.id));
@@ -218,12 +338,21 @@ export default function AdminPage() {
         `/api/admin/reports/${encodeURIComponent(report.id)}`,
         {
           method: "DELETE",
-          headers: { Authorization: `Bearer ${accessToken}` },
+          headers: buildAuthHeaders(accessToken),
+          credentials: "include",
         }
       );
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ type: "error", text: json.error || "Rapor silinemedi." });
+        console.warn("[/admin] Rapor silinemedi:", {
+          status: res.status,
+          userId: currentUserId,
+          error: json.error,
+        });
+        setFeedback({
+          type: "error",
+          text: `HTTP ${res.status}: ${json.error || "Rapor silinemedi."}`,
+        });
         return;
       }
       setReports((prev) => prev.filter((r) => r.id !== report.id));
@@ -273,6 +402,67 @@ export default function AdminPage() {
     );
   }
 
+  if (authError) {
+    return (
+      <div className="flex h-dvh w-screen items-center justify-center bg-[#F5F7FA] p-4 dark:bg-[#0B1220]">
+        <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl ring-1 ring-slate-900/10 dark:bg-slate-900/95 dark:ring-white/10">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E11D48]/15 text-[#E11D48]">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base font-bold text-[#0F2942] dark:text-white">
+                  Yönetim Paneli Erişim Hatası
+                </h1>
+                <span className="rounded-full bg-[#E11D48]/15 px-2.5 py-0.5 font-mono text-xs font-bold text-[#E11D48]">
+                  HTTP {authError.status}
+                </span>
+              </div>
+              <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
+                {authError.message}
+              </p>
+              <div className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 font-mono text-[11px] text-slate-600 ring-1 ring-slate-900/5 dark:bg-slate-950/70 dark:text-slate-300 dark:ring-white/10">
+                {authError.source && (
+                  <p>
+                    <span className="font-semibold">Kaynak:</span> {authError.source}
+                  </p>
+                )}
+                <p>
+                  <span className="font-semibold">user.id:</span>{" "}
+                  {authError.userId ?? "null"}
+                </p>
+                <p>
+                  <span className="font-semibold">role:</span>{" "}
+                  {authError.role ?? "null"}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => void checkAdmin()}
+              disabled={isLoadingData}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F2942] shadow-sm hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Tekrar Dene
+            </button>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F2942] px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#173a5c] dark:bg-white dark:text-[#0F2942]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Haritaya Dön
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-dvh w-screen overflow-y-auto bg-[#F5F7FA] text-slate-900 dark:bg-[#0B1220] dark:text-slate-100">
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
@@ -293,16 +483,14 @@ export default function AdminPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            {accessToken && (
-              <button
-                type="button"
-                onClick={() => void loadOverview(accessToken)}
-                disabled={isLoadingData}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0F2942] shadow-sm hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              >
-                {isLoadingData ? "Yenileniyor..." : "Yenile"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void loadOverview(accessToken, { id: currentUserId })}
+              disabled={isLoadingData}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0F2942] shadow-sm hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {isLoadingData ? "Yenileniyor..." : "Yenile"}
+            </button>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F2942] px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#173a5c] dark:bg-white dark:text-[#0F2942]"
