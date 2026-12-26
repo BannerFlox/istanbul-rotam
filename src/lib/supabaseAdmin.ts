@@ -189,7 +189,7 @@ function extractAccessTokenFromSessionValue(raw: string): string | null {
   return null;
 }
 
-function readAccessTokenFromRequest(request: NextRequest): string {
+export function readAccessTokenFromRequest(request: NextRequest): string {
   const authHeader =
     request.headers.get("authorization") ??
     request.headers.get("Authorization") ??

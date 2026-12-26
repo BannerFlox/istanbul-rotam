@@ -29,6 +29,7 @@ import {
 import { mockPosts } from "@/data/mockPosts";
 import { CURATED_TRANSIT_LINES } from "@/data/customTransitCatalog";
 import { playRouteUpdateChime } from "@/lib/audioAlert";
+import { checkDeviceBanned, trackDevice } from "@/lib/device";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   fetchTomTomTrafficIncidents,
@@ -754,9 +755,32 @@ export function AppShell() {
 
         const { data: profileRow } = await supabase
           .from("profiles")
-          .select("username, role")
+          .select("username, role, is_banned")
           .eq("id", sessionUser.id)
           .maybeSingle();
+
+        if (profileRow?.is_banned === true) {
+          await supabase.auth.signOut();
+          setCurrentUser(null);
+          notify("error", "Hesabınız askıya alındı.");
+          await Promise.all([loadFeed(null), loadCommunitiesList(null)]);
+          return;
+        }
+
+        const deviceCheck = await checkDeviceBanned();
+        if (deviceCheck.banned) {
+          await supabase.auth.signOut();
+          setCurrentUser(null);
+          notify(
+            "error",
+            deviceCheck.message ||
+              "Bu cihazdan giriş yapılamaz veya yeni hesap açılamaz"
+          );
+          await Promise.all([loadFeed(null), loadCommunitiesList(null)]);
+          return;
+        }
+
+        void trackDevice(data.session?.access_token, deviceCheck.deviceHash);
 
         if (profileRow?.username) {
           resolvedUsername = profileRow.username;
@@ -774,6 +798,33 @@ export function AppShell() {
         ]);
       } else if (mounted) {
         await Promise.all([loadFeed(null), loadCommunitiesList(null)]);
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const errParam = params.get("error");
+      const oauthParam = params.get("oauth");
+      if (errParam === "banned") {
+        notify("error", "Hesabınız askıya alındı.");
+        params.delete("error");
+      } else if (errParam === "device_banned") {
+        notify(
+          "error",
+          "Bu cihazdan giriş yapılamaz veya yeni hesap açılamaz."
+        );
+        params.delete("error");
+      } else if (errParam === "oauth_exchange_failed") {
+        notify("error", "Google ile giriş doğrulanamadı.");
+        params.delete("error");
+      } else if (oauthParam === "success") {
+        notify("success", "Google hesabınızla giriş yapıldı.");
+        params.delete("oauth");
+      }
+      if (errParam || oauthParam) {
+        const cleanQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}${window.location.hash}`;
+        window.history.replaceState({}, "", cleanUrl);
       }
     }
 

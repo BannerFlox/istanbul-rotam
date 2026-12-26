@@ -40,8 +40,8 @@ interface RawCommentRow {
   route_rating?: number | null;
   created_at?: string;
   profiles?:
-    | { username?: string | null }
-    | Array<{ username?: string | null }>
+    | { username?: string | null; is_banned?: boolean | null }
+    | Array<{ username?: string | null; is_banned?: boolean | null }>
     | null;
 }
 
@@ -65,11 +65,25 @@ interface RawPostRow {
   rating?: number | null;
   route_data?: SharedRouteData | null;
   profiles?:
-    | { username?: string | null }
-    | Array<{ username?: string | null }>
+    | { username?: string | null; is_banned?: boolean | null }
+    | Array<{ username?: string | null; is_banned?: boolean | null }>
     | null;
   likes?: Array<{ id: string; user_id: string }> | null;
   comments?: RawCommentRow[] | null;
+}
+
+function isAuthorBanned(
+  profiles:
+    | { username?: string | null; is_banned?: boolean | null }
+    | Array<{ username?: string | null; is_banned?: boolean | null }>
+    | null
+    | undefined
+): boolean {
+  if (!profiles) return false;
+  if (Array.isArray(profiles)) {
+    return profiles[0]?.is_banned === true;
+  }
+  return profiles.is_banned === true;
 }
 
 function extractUsername(
@@ -211,7 +225,7 @@ export async function fetchLivePosts(currentUserId?: string | null): Promise<{
         cons,
         rating,
         route_data,
-        profiles ( username ),
+        profiles ( username, is_banned ),
         likes ( id, user_id ),
         comments ( id, user_id, content, comment_text, parent_id, upvotes, route_rating, created_at, profiles ( username ) )
       `
@@ -219,9 +233,9 @@ export async function fetchLivePosts(currentUserId?: string | null): Promise<{
       .order("created_at", { ascending: false });
 
     if (!error && Array.isArray(data)) {
-      const mapped = (data as unknown as RawPostRow[]).map((row) =>
-        mapRawPost(row, currentUserId)
-      );
+      const mapped = (data as unknown as RawPostRow[])
+        .filter((row) => !isAuthorBanned(row.profiles))
+        .map((row) => mapRawPost(row, currentUserId));
       return { posts: mapped, isLive: true };
     }
 
@@ -242,7 +256,7 @@ export async function fetchLivePosts(currentUserId?: string | null): Promise<{
     }
 
     const [profilesRes, likesRes, commentsRes] = await Promise.all([
-      supabase.from("profiles").select("id, username"),
+      supabase.from("profiles").select("id, username, is_banned"),
       supabase.from("likes").select("id, post_id, user_id"),
       supabase
         .from("comments")
@@ -252,20 +266,42 @@ export async function fetchLivePosts(currentUserId?: string | null): Promise<{
         .order("created_at", { ascending: true }),
     ]);
 
+    let safeProfiles =
+      (profilesRes.data as Array<{
+        id: string;
+        username?: string;
+        is_banned?: boolean;
+      }> | null) ?? [];
+    if (profilesRes.error) {
+      const basicProfiles = await supabase
+        .from("profiles")
+        .select("id, username");
+      safeProfiles =
+        (basicProfiles.data as Array<{
+          id: string;
+          username?: string;
+          is_banned?: boolean;
+        }> | null) ?? [];
+    }
+
     const profileMap = new Map<string, string>();
-    (profilesRes.data ?? []).forEach((p: { id: string; username?: string }) => {
+    const bannedUserIds = new Set<string>();
+    safeProfiles.forEach((p) => {
       if (p.username) profileMap.set(p.id, p.username);
+      if (p.is_banned === true) bannedUserIds.add(p.id);
     });
 
-    const mapped = (fallbackPostsRes.data as unknown as RawPostRow[]).map((row) =>
-      mapRawPost(
-        row,
-        currentUserId,
-        profileMap,
-        (likesRes.data ?? []) as Array<{ post_id: string; user_id: string }>,
-        (commentsRes.data ?? []) as RawCommentRow[]
-      )
-    );
+    const mapped = (fallbackPostsRes.data as unknown as RawPostRow[])
+      .filter((row) => !bannedUserIds.has(row.user_id))
+      .map((row) =>
+        mapRawPost(
+          row,
+          currentUserId,
+          profileMap,
+          (likesRes.data ?? []) as Array<{ post_id: string; user_id: string }>,
+          (commentsRes.data ?? []) as RawCommentRow[]
+        )
+      );
 
     return { posts: mapped, isLive: true };
   } catch (err) {

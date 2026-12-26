@@ -5,18 +5,23 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  Ban,
+  CheckCircle2,
   FileText,
   Loader2,
   Radio,
   RefreshCw,
   Search,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
-type AdminTab = "posts" | "users" | "reports";
+type AdminTab = "posts" | "users" | "reports" | "devices";
+type UserSubTab = "active" | "banned";
 
 interface AdminPostItem {
   id: string;
@@ -37,6 +42,18 @@ interface AdminUserItem {
   role: string;
   createdAt: string;
   postCount: number;
+  isBanned?: boolean;
+  bannedAt?: string | null;
+  bannedReason?: string | null;
+  bannedBy?: string | null;
+}
+
+interface AdminBannedDeviceItem {
+  deviceHash: string;
+  userId: string | null;
+  username: string;
+  reason: string;
+  createdAt: string;
 }
 
 interface AdminReportItem {
@@ -78,10 +95,17 @@ export default function AdminPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<AdminTab>("posts");
+  const [userSubTab, setUserSubTab] = useState<UserSubTab>("active");
   const [posts, setPosts] = useState<AdminPostItem[]>([]);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [reports, setReports] = useState<AdminReportItem[]>([]);
+  const [bannedDevices, setBannedDevices] = useState<AdminBannedDeviceItem[]>([]);
   const [reportsTableAvailable, setReportsTableAvailable] = useState(true);
+  const [bannedDevicesTableAvailable, setBannedDevicesTableAvailable] = useState(true);
+
+  const [banTargetUser, setBanTargetUser] = useState<AdminUserItem | null>(null);
+  const [banReasonInput, setBanReasonInput] = useState("");
+  const [banDeviceCheckbox, setBanDeviceCheckbox] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoadingData, setIsLoadingData] = useState(false);
@@ -119,6 +143,8 @@ export default function AdminPage() {
           users?: AdminUserItem[];
           reports?: AdminReportItem[];
           reportsTableAvailable?: boolean;
+          bannedDevices?: AdminBannedDeviceItem[];
+          bannedDevicesTableAvailable?: boolean;
         } = {};
 
         try {
@@ -166,6 +192,8 @@ export default function AdminPage() {
         setUsers(data.users ?? []);
         setReports(data.reports ?? []);
         setReportsTableAvailable(data.reportsTableAvailable !== false);
+        setBannedDevices(data.bannedDevices ?? []);
+        setBannedDevicesTableAvailable(data.bannedDevicesTableAvailable !== false);
         return true;
       } catch (err) {
         const message =
@@ -323,6 +351,164 @@ export default function AdminPage() {
     }
   };
 
+  const handleConfirmBanUser = async () => {
+    if (!banTargetUser || banTargetUser.id === currentUserId) return;
+    setBusyId(banTargetUser.id);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/admin/users/${encodeURIComponent(banTargetUser.id)}/ban`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            reason: banReasonInput.trim(),
+            banDevice: banDeviceCheckbox,
+          }),
+        }
+      );
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        bannedAt?: string;
+        bannedReason?: string | null;
+        bannedDeviceCount?: number;
+      };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: `HTTP ${res.status}: ${json.error || "Kullanıcı banlanamadı."}`,
+        });
+        return;
+      }
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === banTargetUser.id
+            ? {
+                ...u,
+                isBanned: true,
+                bannedAt: json.bannedAt ?? new Date().toISOString(),
+                bannedReason: json.bannedReason ?? (banReasonInput.trim() || null),
+              }
+            : u
+        )
+      );
+      setFeedback({
+        type: "success",
+        text: `@${banTargetUser.username} hesabı banlandı${
+          json.bannedDeviceCount ? ` (${json.bannedDeviceCount} cihaz da engellendi)` : ""
+        }.`,
+      });
+      setBanTargetUser(null);
+      setBanReasonInput("");
+      setBanDeviceCheckbox(true);
+      await loadOverview(accessToken, { id: currentUserId });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Ban işlemi sırasında sunucu hatası oluştu.",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUnbanUser = async (user: AdminUserItem, unbanDevices: boolean) => {
+    setBusyId(user.id);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/admin/users/${encodeURIComponent(user.id)}/ban?unbanDevices=${unbanDevices ? "true" : "false"}`,
+        {
+          method: "DELETE",
+          headers: buildAuthHeaders(accessToken),
+          credentials: "include",
+        }
+      );
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        unbannedDeviceCount?: number;
+      };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: `HTTP ${res.status}: ${json.error || "Ban kaldırılamadı."}`,
+        });
+        return;
+      }
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === user.id
+            ? {
+                ...u,
+                isBanned: false,
+                bannedAt: null,
+                bannedReason: null,
+                bannedBy: null,
+              }
+            : u
+        )
+      );
+      if (unbanDevices) {
+        setBannedDevices((prev) => prev.filter((d) => d.userId !== user.id));
+      }
+      setFeedback({
+        type: "success",
+        text: `@${user.username} hesabının banı kaldırıldı${
+          json.unbannedDeviceCount ? ` (${json.unbannedDeviceCount} cihaz açıldı)` : ""
+        }.`,
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Ban kaldırma sırasında hata oluştu.",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUnbanDevice = async (device: AdminBannedDeviceItem) => {
+    setBusyId(device.deviceHash);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/admin/devices/${encodeURIComponent(device.deviceHash)}`,
+        {
+          method: "DELETE",
+          headers: buildAuthHeaders(accessToken),
+          credentials: "include",
+        }
+      );
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: `HTTP ${res.status}: ${json.error || "Cihaz banı kaldırılamadı."}`,
+        });
+        return;
+      }
+      setBannedDevices((prev) =>
+        prev.filter((d) => d.deviceHash !== device.deviceHash)
+      );
+      setFeedback({
+        type: "success",
+        text: "Cihaz banı kaldırıldı.",
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Cihaz banı kaldırılırken hata oluştu.",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleDeleteReport = async (report: AdminReportItem) => {
     if (!accessToken) return;
     setBusyId(report.id);
@@ -372,18 +558,27 @@ export default function AdminPage() {
     [posts, q]
   );
 
-  const filteredUsers = useMemo(
-    () =>
-      !q
-        ? users
-        : users.filter(
-            (u) =>
-              u.username.toLocaleLowerCase("tr-TR").includes(q) ||
-              u.email.toLocaleLowerCase("tr-TR").includes(q) ||
-              u.role.toLocaleLowerCase("tr-TR").includes(q)
-          ),
-    [users, q]
+  const activeUsers = useMemo(
+    () => users.filter((u) => !u.isBanned),
+    [users]
   );
+  const bannedUsers = useMemo(
+    () => users.filter((u) => u.isBanned === true),
+    [users]
+  );
+
+  const filteredUsers = useMemo(() => {
+    const source = userSubTab === "banned" ? bannedUsers : activeUsers;
+    return !q
+      ? source
+      : source.filter(
+          (u) =>
+            u.username.toLocaleLowerCase("tr-TR").includes(q) ||
+            u.email.toLocaleLowerCase("tr-TR").includes(q) ||
+            u.role.toLocaleLowerCase("tr-TR").includes(q) ||
+            (u.bannedReason ?? "").toLocaleLowerCase("tr-TR").includes(q)
+        );
+  }, [activeUsers, bannedUsers, userSubTab, q]);
 
   if (isCheckingAuth) {
     return (
@@ -508,7 +703,7 @@ export default function AdminPage() {
         </header>
 
         {/* Özet Kartları */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-900/80 dark:ring-white/10">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Gönderiler
@@ -522,7 +717,12 @@ export default function AdminPage() {
               Kullanıcılar
             </p>
             <p className="mt-1 font-mono text-2xl font-bold text-[#0F2942] dark:text-white">
-              {users.length}
+              {activeUsers.length}
+              {bannedUsers.length > 0 && (
+                <span className="ml-1.5 text-xs font-semibold text-[#E11D48]">
+                  ({bannedUsers.length} banlı)
+                </span>
+              )}
             </p>
           </div>
           <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-900/80 dark:ring-white/10">
@@ -531,6 +731,14 @@ export default function AdminPage() {
             </p>
             <p className="mt-1 font-mono text-2xl font-bold text-[#E11D48] dark:text-rose-400">
               {reports.length}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-900/80 dark:ring-white/10">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Banlı Cihaz
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold text-[#D97706] dark:text-amber-400">
+              {bannedDevices.length}
             </p>
           </div>
         </div>
@@ -547,9 +755,9 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 3 Sekme + Arama */}
+        {/* 4 Sekme + Arama */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-900/80 dark:ring-white/10">
+          <div className="flex flex-wrap gap-1 rounded-2xl bg-white p-1 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-900/80 dark:ring-white/10">
             <button
               type="button"
               onClick={() => setActiveTab("posts")}
@@ -586,9 +794,21 @@ export default function AdminPage() {
               <Radio className="h-3.5 w-3.5" />
               Canlı Raporlar
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("devices")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                activeTab === "devices"
+                  ? "bg-[#D97706] text-white"
+                  : "text-slate-600 hover:text-[#0F2942] dark:text-slate-400 dark:hover:text-white"
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              Banlı Cihazlar
+            </button>
           </div>
 
-          {activeTab !== "reports" && (
+          {activeTab !== "reports" && activeTab !== "devices" && (
             <div className="relative w-full max-w-xs">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -676,68 +896,226 @@ export default function AdminPage() {
               </div>
             )
           ) : activeTab === "users" ? (
-            filteredUsers.length === 0 ? (
-              <p className="py-12 text-center text-xs text-slate-500">
-                Kayıtlı kullanıcı bulunamadı.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60">
-                    <tr>
-                      <th className="px-4 py-3">Kullanıcı</th>
-                      <th className="px-4 py-3">E-posta</th>
-                      <th className="px-4 py-3">Rol</th>
-                      <th className="px-4 py-3">Gönderi</th>
-                      <th className="px-4 py-3">Kayıt Tarihi</th>
-                      <th className="px-4 py-3 text-right">İşlem</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                    {filteredUsers.map((user) => {
-                      const isSelf = user.id === currentUserId;
-                      return (
-                        <tr key={user.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+            <div>
+              {/* Aktif / Banlı Alt Sekmeleri */}
+              <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-950/40">
+                <button
+                  type="button"
+                  onClick={() => setUserSubTab("active")}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    userSubTab === "active"
+                      ? "bg-[#0F2942] text-white dark:bg-white dark:text-[#0F2942]"
+                      : "text-slate-600 hover:text-[#0F2942] dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  Aktif ({activeUsers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUserSubTab("banned")}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    userSubTab === "banned"
+                      ? "bg-[#E11D48] text-white"
+                      : "text-slate-600 hover:text-[#E11D48] dark:text-slate-400 dark:hover:text-rose-400"
+                  }`}
+                >
+                  Banlı ({bannedUsers.length})
+                </button>
+              </div>
+
+              {filteredUsers.length === 0 ? (
+                <p className="py-12 text-center text-xs text-slate-500">
+                  {userSubTab === "banned"
+                    ? "Banlı kullanıcı bulunmuyor."
+                    : "Kayıtlı aktif kullanıcı bulunamadı."}
+                </p>
+              ) : userSubTab === "active" ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60">
+                      <tr>
+                        <th className="px-4 py-3">Kullanıcı</th>
+                        <th className="px-4 py-3">E-posta</th>
+                        <th className="px-4 py-3">Rol</th>
+                        <th className="px-4 py-3">Gönderi</th>
+                        <th className="px-4 py-3">Kayıt Tarihi</th>
+                        <th className="px-4 py-3 text-right">İşlem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                      {filteredUsers.map((user) => {
+                        const isSelf = user.id === currentUserId;
+                        return (
+                          <tr
+                            key={user.id}
+                            className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                          >
+                            <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
+                              @{user.username}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                              {user.email}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  user.role === "admin"
+                                    ? "bg-[#D97706]/15 text-[#B45309] dark:text-amber-300"
+                                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                }`}
+                              >
+                                {user.role}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 font-mono">{user.postCount}</td>
+                            <td className="px-4 py-3 text-slate-500">
+                              {formatDateTr(user.createdAt)}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isSelf || busyId === user.id}
+                                  onClick={() => {
+                                    setBanTargetUser(user);
+                                    setBanReasonInput("");
+                                    setBanDeviceCheckbox(true);
+                                  }}
+                                  title={
+                                    isSelf
+                                      ? "Kendi yönetici hesabınızı banlayamazsınız"
+                                      : "Hesabı banla"
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#B45309] hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40 dark:text-amber-300"
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                  {isSelf ? "Siz" : "Banla"}
+                                </button>
+                                {!isSelf && (
+                                  <button
+                                    type="button"
+                                    disabled={busyId === user.id}
+                                    onClick={() => void handleDeleteUser(user)}
+                                    title="Kalıcı olarak sil"
+                                    className="inline-flex items-center gap-1 rounded-xl border border-rose-500/25 bg-rose-500/5 px-2 py-1.5 text-[11px] font-semibold text-[#E11D48] hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Kalıcı Sil
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60">
+                      <tr>
+                        <th className="px-4 py-3">Kullanıcı</th>
+                        <th className="px-4 py-3">E-posta</th>
+                        <th className="px-4 py-3">Ban Tarihi</th>
+                        <th className="px-4 py-3">Ban Sebebi</th>
+                        <th className="px-4 py-3 text-right">İşlem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                      {filteredUsers.map((user) => (
+                        <tr
+                          key={user.id}
+                          className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                        >
                           <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
                             @{user.username}
                           </td>
                           <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {user.email}
                           </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                user.role === "admin"
-                                  ? "bg-[#D97706]/15 text-[#B45309] dark:text-amber-300"
-                                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                              }`}
-                            >
-                              {user.role}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-mono">{user.postCount}</td>
                           <td className="px-4 py-3 text-slate-500">
-                            {formatDateTr(user.createdAt)}
+                            {formatDateTr(user.bannedAt || "")}
+                          </td>
+                          <td className="max-w-[260px] truncate px-4 py-3 text-slate-600 dark:text-slate-300">
+                            {user.bannedReason || "Belirtilmedi"}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <button
                               type="button"
-                              disabled={isSelf || busyId === user.id}
-                              onClick={() => void handleDeleteUser(user)}
-                              title={
-                                isSelf
-                                  ? "Kendi yönetici hesabınızı silemezsiniz"
-                                  : "Hesabı sil"
-                              }
-                              className="inline-flex items-center gap-1 rounded-xl bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#E11D48] hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                              disabled={busyId === user.id}
+                              onClick={() => void handleUnbanUser(user, true)}
+                              className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 disabled:opacity-50 dark:text-emerald-300"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              {isSelf ? "Siz" : "Hesabı Sil"}
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Banı Kaldır
                             </button>
                           </td>
                         </tr>
-                      );
-                    })}
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ) : activeTab === "devices" ? (
+            !bannedDevicesTableAvailable ? (
+              <div className="px-6 py-12 text-center text-xs text-slate-500">
+                `banned_devices` tablosu veritabanında henüz oluşturulmamış.
+              </div>
+            ) : bannedDevices.length === 0 ? (
+              <div className="px-6 py-12 text-center text-xs text-slate-500">
+                Engellenmiş cihaz bulunmuyor.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60">
+                    <tr>
+                      <th className="px-4 py-3">Cihaz İzi</th>
+                      <th className="px-4 py-3">Bağlı Kullanıcı</th>
+                      <th className="px-4 py-3">Sebep</th>
+                      <th className="px-4 py-3">Tarih</th>
+                      <th className="px-4 py-3 text-right">İşlem</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {bannedDevices.map((device) => (
+                      <tr
+                        key={device.deviceHash}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                      >
+                        <td
+                          className="px-4 py-3 font-mono text-[11px] text-slate-700 dark:text-slate-200"
+                          title={device.deviceHash}
+                        >
+                          {device.deviceHash.length > 16
+                            ? `${device.deviceHash.slice(0, 10)}…${device.deviceHash.slice(-6)}`
+                            : device.deviceHash}
+                        </td>
+                        <td className="px-4 py-3 font-medium">
+                          {device.userId ? `@${device.username}` : "—"}
+                        </td>
+                        <td className="max-w-[260px] truncate px-4 py-3 text-slate-600 dark:text-slate-300">
+                          {device.reason || "Belirtilmedi"}
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">
+                          {formatDateTr(device.createdAt)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            disabled={busyId === device.deviceHash}
+                            onClick={() => void handleUnbanDevice(device)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 disabled:opacity-50 dark:text-emerald-300"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Cihaz Banını Kaldır
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -790,6 +1168,89 @@ export default function AdminPage() {
           )}
         </section>
       </div>
+
+      {/* Kullanıcı Banlama Modalı */}
+      {banTargetUser && (
+        <div
+          className="fixed inset-0 z-[2300] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm dark:bg-slate-950/80"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => busyId !== banTargetUser.id && setBanTargetUser(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-slate-900/10 dark:bg-slate-900 dark:ring-white/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#0F2942] dark:text-white">
+                  Kullanıcıyı Banla
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  @{banTargetUser.username} ({banTargetUser.email})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBanTargetUser(null)}
+                disabled={busyId === banTargetUser.id}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label
+                  htmlFor="ban-reason-input"
+                  className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Ban Sebebi (isteğe bağlı)
+                </label>
+                <textarea
+                  id="ban-reason-input"
+                  rows={3}
+                  value={banReasonInput}
+                  onChange={(e) => setBanReasonInput(e.target.value)}
+                  placeholder="Örn. Spam içerik, topluluk kuralları ihlali..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#E11D48] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={banDeviceCheckbox}
+                  onChange={(e) => setBanDeviceCheckbox(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-[#E11D48] focus:ring-[#E11D48]"
+                />
+                <span>Kullanıcının kayıtlı cihaz izlerini de banla</span>
+              </label>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBanTargetUser(null)}
+                disabled={busyId === banTargetUser.id}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                disabled={busyId === banTargetUser.id}
+                onClick={() => void handleConfirmBanUser()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#E11D48] px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-600 disabled:opacity-60"
+              >
+                <Ban className="h-3.5 w-3.5" />
+                {busyId === banTargetUser.id ? "Banlanıyor..." : "Banla"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

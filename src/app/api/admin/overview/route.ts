@@ -24,20 +24,44 @@ export async function GET(request: NextRequest) {
   }
 
   // 2) Profiller + auth.users birleştirme
-  const { data: profilesData } = await adminClient
+  const { data: profilesData, error: profilesErr } = await adminClient
     .from("profiles")
-    .select("id, username, role, created_at")
+    .select("id, username, role, created_at, is_banned, banned_at, banned_reason, banned_by")
     .order("created_at", { ascending: false });
+
+  // Soft-ban sütunları henüz eklenmemişse geriye dönük güvenli sorgu
+  let safeProfilesData: Array<Record<string, unknown>> =
+    (profilesData as Array<Record<string, unknown>> | null) ?? [];
+  if (profilesErr) {
+    const fallbackProfiles = await adminClient
+      .from("profiles")
+      .select("id, username, role, created_at")
+      .order("created_at", { ascending: false });
+    safeProfilesData =
+      (fallbackProfiles.data as Array<Record<string, unknown>> | null) ?? [];
+  }
 
   const profileMap = new Map<
     string,
-    { username: string; role: string; created_at?: string }
+    {
+      username: string;
+      role: string;
+      created_at?: string;
+      isBanned: boolean;
+      bannedAt: string | null;
+      bannedReason: string | null;
+      bannedBy: string | null;
+    }
   >();
-  for (const p of profilesData ?? []) {
+  for (const p of safeProfilesData) {
     profileMap.set(String(p.id), {
       username: String(p.username ?? "kullanici"),
       role: String(p.role ?? "user"),
       created_at: typeof p.created_at === "string" ? p.created_at : undefined,
+      isBanned: p.is_banned === true,
+      bannedAt: typeof p.banned_at === "string" ? p.banned_at : null,
+      bannedReason: typeof p.banned_reason === "string" ? p.banned_reason : null,
+      bannedBy: typeof p.banned_by === "string" ? p.banned_by : null,
     });
   }
 
@@ -65,6 +89,10 @@ export async function GET(request: NextRequest) {
       role: prof?.role ?? "user",
       createdAt: u.created_at,
       postCount: postCounts.get(u.id) ?? 0,
+      isBanned: prof?.isBanned ?? false,
+      bannedAt: prof?.bannedAt ?? null,
+      bannedReason: prof?.bannedReason ?? null,
+      bannedBy: prof?.bannedBy ?? null,
     };
   });
 
@@ -122,10 +150,43 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  // 4) Banlı cihazlar (banned_devices tablosu varsa getir)
+  let bannedDevices: Array<{
+    deviceHash: string;
+    userId: string | null;
+    username: string;
+    reason: string;
+    createdAt: string;
+  }> = [];
+  let bannedDevicesTableAvailable = true;
+
+  const { data: bannedDevData, error: bannedDevErr } = await adminClient
+    .from("banned_devices")
+    .select("device_hash, user_id, reason, created_at")
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (bannedDevErr) {
+    bannedDevicesTableAvailable = false;
+  } else if (Array.isArray(bannedDevData)) {
+    bannedDevices = bannedDevData.map((row) => {
+      const uid = typeof row.user_id === "string" ? row.user_id : null;
+      return {
+        deviceHash: String(row.device_hash ?? ""),
+        userId: uid,
+        username: uid ? (profileMap.get(uid)?.username ?? "kullanici") : "—",
+        reason: String(row.reason ?? ""),
+        createdAt: String(row.created_at ?? ""),
+      };
+    });
+  }
+
   return NextResponse.json({
     posts,
     users,
     reports,
     reportsTableAvailable,
+    bannedDevices,
+    bannedDevicesTableAvailable,
   });
 }
