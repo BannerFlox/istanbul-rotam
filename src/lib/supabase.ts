@@ -17,5 +17,13 @@ export const isSupabaseConfigured =
  */
 export const supabase: SupabaseClient = createClient(
   supabaseUrl || "https://placeholder.supabase.co",
-  supabasePublishableKey || "placeholder-publishable-key"
+  supabasePublishableKey || "placeholder-publishable-key",
+  {
+    auth: {
+      flowType: "pkce",
+      detectSessionInUrl: true,
+      persistSession: true,
+      autoRefreshToken: true,
+    },
+  }
 );

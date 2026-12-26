@@ -29,7 +29,29 @@ export async function GET(request: NextRequest) {
       : "/";
 
   if (!code) {
-    return NextResponse.redirect(new URL("/?error=oauth_missing_code", origin));
+    // URL hash fragment (#access_token=...) sunucuya gönderilmez.
+    // Hash'i kaybetmeden istemci tarafındaki /auth/finish ekranına aktar.
+    const bridgeHtml = `<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Giriş Tamamlanıyor...</title>
+  </head>
+  <body style="font-family:system-ui,-apple-system,sans-serif;background:#F5F7FA;color:#0F2942;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+    <p style="font-size:14px;font-weight:600;">Google oturumu doğrulanıyor...</p>
+    <script>
+      (function () {
+        var target = "/auth/finish" + window.location.search + window.location.hash;
+        window.location.replace(target);
+      })();
+    </script>
+  </body>
+</html>`;
+    return new NextResponse(bridgeHtml, {
+      status: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
