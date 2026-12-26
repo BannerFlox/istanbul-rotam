@@ -136,6 +136,7 @@ export interface AuthUserProfile {
   id: string;
   email: string;
   username: string;
+  role?: "user" | "admin";
 }
 
 export interface RailLine {

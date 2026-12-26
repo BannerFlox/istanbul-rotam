@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   BookHeart,
   ChevronDown,
@@ -17,6 +18,7 @@ import {
   Plus,
   Radar,
   Route as RouteIcon,
+  ShieldCheck,
   Star,
   Sun,
   TrainFront,
@@ -752,7 +754,7 @@ export function AppShell() {
 
         const { data: profileRow } = await supabase
           .from("profiles")
-          .select("username")
+          .select("username, role")
           .eq("id", sessionUser.id)
           .maybeSingle();
 
@@ -764,6 +766,7 @@ export function AppShell() {
           id: sessionUser.id,
           email: sessionUser.email ?? "",
           username: resolvedUsername,
+          role: profileRow?.role === "admin" ? "admin" : "user",
         });
         await Promise.all([
           loadFeed(sessionUser.id),
@@ -2588,6 +2591,16 @@ export function AppShell() {
                       <span className="dark:hidden">Koyu Tema</span>
                       <span className="hidden dark:inline">Açık Tema</span>
                     </button>
+                    {currentUser?.role === "admin" && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setIsToolsMenuOpen(false)}
+                        className="mt-1 flex w-full items-center gap-2.5 rounded-xl border-t border-slate-100 px-3 py-2 pt-2.5 text-left text-xs font-semibold text-[#E11D48] transition-colors hover:bg-rose-500/10 dark:border-slate-800"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        <span>Yönetim Paneli</span>
+                      </Link>
+                    )}
                   </div>
                 )}
               </div>
