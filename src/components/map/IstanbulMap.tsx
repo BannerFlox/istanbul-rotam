@@ -23,6 +23,8 @@ import {
   emptyFeatureCollection,
   escapeHtml,
   loadRailNetworkWithFallback,
+  TransitGeoJsonLoadResult,
+  TransitLoadStatus,
 } from "@/lib/mapGeoJson";
 import { TrafficIncident } from "@/lib/tomtom";
 import {
@@ -112,8 +114,62 @@ function upsertSourceData(
   data: GeoJSON.FeatureCollection
 ) {
   const existing = map.getSource(sourceId) as GeoJSONSource | undefined;
-  if (existing) {
-    existing.setData(data);
+  if (!existing) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn(`[MapLibre] Eksik sourceId tespit edildi: "${sourceId}"`);
+    }
+    return;
+  }
+  existing.setData(data);
+}
+
+function setLayerVisibilitySafe(
+  map: MapLibreMap,
+  layerId: string,
+  visible: boolean,
+  optional = false
+) {
+  if (!map.getLayer(layerId)) {
+    if (!optional && process.env.NODE_ENV !== "production") {
+      console.warn(`[MapLibre] Eksik layerId tespit edildi: "${layerId}"`);
+    }
+    return;
+  }
+  try {
+    map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
+  } catch (err) {
+    console.warn(`[MapLibre] setLayoutProperty başarısız (${layerId}):`, err);
+  }
+}
+
+const LAYER_Z_ORDER = [
+  "tomtom-traffic-layer",
+  "layer-iett-lines",
+  "layer-rail-active",
+  "layer-rail-construction",
+  "layer-rail-stations",
+  "layer-rail-station-labels",
+  "layer-event-lines",
+  "layer-route-casing",
+  "layer-route-lines",
+  "layer-route-points",
+  "layer-event-points",
+  "layer-incidents",
+  "layer-user-halo",
+  "layer-user-dot",
+  "layer-posts",
+  "layer-searched-place",
+] as const;
+
+function enforceLayerZOrder(map: MapLibreMap) {
+  for (const layerId of LAYER_Z_ORDER) {
+    if (map.getLayer(layerId)) {
+      try {
+        map.moveLayer(layerId);
+      } catch {
+        // Stil geçişi esnasında sessizce atla; idle/styledata'da tekrar uygulanır
+      }
+    }
   }
 }
 
@@ -172,6 +228,12 @@ export default function IstanbulMap(props: IstanbulMapProps) {
   const [styleVersion, setStyleVersion] = useState(0);
   const [fallbackRailNetwork, setFallbackRailNetwork] =
     useState<RailNetworkData | null>(null);
+  const [fallbackTransitGeoJson, setFallbackTransitGeoJson] =
+    useState<TransitGeoJsonLoadResult | null>(null);
+  const [transitStatus, setTransitStatus] = useState<TransitLoadStatus>(
+    railNetwork && railNetwork.lines.length > 0 ? "ready" : "loading"
+  );
+  const [transitStatusDetail, setTransitStatusDetail] = useState<string>("");
 
   // Event handler ref'leri (eski closure'lardan kaçınmak için)
   const callbacksRef = useRef({
@@ -210,12 +272,22 @@ export default function IstanbulMap(props: IstanbulMapProps) {
     };
   });
 
-  // Dışarıdan railNetwork gelmezse veya boşsa güvenli fallback yükleyici
+  // Dışarıdan railNetwork gelmezse veya boşsa güvenli fetch + fallback yükleyici
   useEffect(() => {
-    if (railNetwork && railNetwork.lines.length > 0) return;
+    if (railNetwork && railNetwork.lines.length > 0) {
+      setTransitStatus("ready");
+      setTransitStatusDetail("rail-network.json");
+      return;
+    }
     let mounted = true;
-    void loadRailNetworkWithFallback().then(({ data }) => {
-      if (mounted) setFallbackRailNetwork(data);
+    setTransitStatus("loading");
+    setTransitStatusDetail("");
+    void loadRailNetworkWithFallback().then(({ data, geoJson }) => {
+      if (!mounted) return;
+      if (data) setFallbackRailNetwork(data);
+      setFallbackTransitGeoJson(geoJson);
+      setTransitStatus(geoJson.status);
+      setTransitStatusDetail(geoJson.error || geoJson.sourceLabel);
     });
     return () => {
       mounted = false;
@@ -227,27 +299,29 @@ export default function IstanbulMap(props: IstanbulMapProps) {
       ? railNetwork
       : fallbackRailNetwork;
 
-  const railGeoJson = useMemo(
-    () =>
-      showRailNetwork
-        ? buildRailNetworkGeoJson(
-            effectiveRailNetwork,
-            showConstructionLines,
-            focusedLine
-          )
-        : {
-            lines: emptyFeatureCollection<GeoJSON.LineString>(),
-            stations: emptyFeatureCollection<GeoJSON.Point>(),
-          },
-    [effectiveRailNetwork, showRailNetwork, showConstructionLines, focusedLine]
-  );
+  const railGeoJson = useMemo(() => {
+    if (effectiveRailNetwork) {
+      return buildRailNetworkGeoJson(
+        effectiveRailNetwork,
+        showConstructionLines,
+        focusedLine
+      );
+    }
+    if (fallbackTransitGeoJson) {
+      return {
+        lines: fallbackTransitGeoJson.lines,
+        stations: fallbackTransitGeoJson.stations,
+      };
+    }
+    return {
+      lines: emptyFeatureCollection<GeoJSON.LineString>(),
+      stations: emptyFeatureCollection<GeoJSON.Point>(),
+    };
+  }, [effectiveRailNetwork, fallbackTransitGeoJson, showConstructionLines, focusedLine]);
 
   const iettGeoJson = useMemo(
-    () =>
-      showIettRoutes
-        ? buildIettRoutesGeoJson(iettRoutes)
-        : emptyFeatureCollection<GeoJSON.LineString>(),
-    [iettRoutes, showIettRoutes]
+    () => buildIettRoutesGeoJson(iettRoutes),
+    [iettRoutes]
   );
 
   const routeGeoJson = useMemo(
@@ -273,11 +347,32 @@ export default function IstanbulMap(props: IstanbulMapProps) {
   );
 
   const incidentsGeoJson = useMemo(
-    () =>
-      showTrafficIncidents
-        ? buildIncidentsGeoJson(trafficIncidents)
-        : emptyFeatureCollection<GeoJSON.Point>(),
-    [showTrafficIncidents, trafficIncidents]
+    () => buildIncidentsGeoJson(trafficIncidents),
+    [trafficIncidents]
+  );
+
+  // Tek bir state nesnesinden visibility yönetimi
+  const layerVisibility = useMemo(
+    () => ({
+      traffic: showTraffic,
+      rail: showRailNetwork,
+      construction: showRailNetwork && showConstructionLines,
+      iett: showIettRoutes,
+      incidents: showTrafficIncidents,
+      posts: true,
+      route: true,
+      event: true,
+      user: true,
+      searchedPlace: Boolean(searchedPlace),
+    }),
+    [
+      showTraffic,
+      showRailNetwork,
+      showConstructionLines,
+      showIettRoutes,
+      showTrafficIncidents,
+      searchedPlace,
+    ]
   );
 
   const userLocGeoJson = useMemo(
@@ -605,10 +700,23 @@ export default function IstanbulMap(props: IstanbulMapProps) {
     const handleLoad = () => {
       styleReadyRef.current = true;
       ensureOverlayLayers(map);
+      enforceLayerZOrder(map);
+      setStyleVersion((v) => v + 1);
+    };
+
+    const handleStyleGuard = () => {
+      if (!map.isStyleLoaded()) return;
+      ensureOverlayLayers(map);
+      enforceLayerZOrder(map);
+      if (!styleReadyRef.current) {
+        styleReadyRef.current = true;
+      }
       setStyleVersion((v) => v + 1);
     };
 
     map.on("load", handleLoad);
+    map.on("styledata", handleStyleGuard);
+    map.on("idle", handleStyleGuard);
 
     map.on("moveend", () => {
       const c = map.getCenter();
@@ -803,6 +911,9 @@ export default function IstanbulMap(props: IstanbulMapProps) {
     return () => {
       window.removeEventListener("resize", handleWindowResize);
       resizeObserver?.disconnect();
+      map.off("load", handleLoad);
+      map.off("styledata", handleStyleGuard);
+      map.off("idle", handleStyleGuard);
       closePopup();
       styleReadyRef.current = false;
       map.remove();
@@ -811,7 +922,7 @@ export default function IstanbulMap(props: IstanbulMapProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Tema / basemap / TomTom trafik toggle değişiminde stili güncelle
+  // Tema / basemap değişiminde stili güncelle (showTraffic setLayoutProperty ile yönetilir)
   const firstStyleRenderRef = useRef(true);
   useEffect(() => {
     const map = mapRef.current;
@@ -828,16 +939,19 @@ export default function IstanbulMap(props: IstanbulMapProps) {
     const onStyleLoad = () => {
       styleReadyRef.current = true;
       ensureOverlayLayers(map);
+      enforceLayerZOrder(map);
       setStyleVersion((v) => v + 1);
     };
     map.once("style.load", onStyleLoad);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [basemapId, theme, showTraffic]);
+  }, [basemapId, theme]);
 
-  // Tüm GeoJSON kaynaklarını tek merkezden senkronize et
+  // Tüm GeoJSON kaynaklarını, katman visibility'lerini ve z-order'ı tek merkezden senkronize et
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleReadyRef.current) return;
+    if (!map || !map.isStyleLoaded()) return;
+
+    ensureOverlayLayers(map);
 
     upsertSourceData(map, SOURCE_IDS.railLines, railGeoJson.lines);
     upsertSourceData(map, SOURCE_IDS.railStations, railGeoJson.stations);
@@ -850,6 +964,26 @@ export default function IstanbulMap(props: IstanbulMapProps) {
     upsertSourceData(map, SOURCE_IDS.incidents, incidentsGeoJson);
     upsertSourceData(map, SOURCE_IDS.userLocation, userLocGeoJson);
     upsertSourceData(map, SOURCE_IDS.searchedPlace, searchedPlaceGeoJson);
+
+    setLayerVisibilitySafe(map, "tomtom-traffic-layer", layerVisibility.traffic, true);
+    setLayerVisibilitySafe(map, "layer-iett-lines", layerVisibility.iett);
+    setLayerVisibilitySafe(map, "layer-rail-active", layerVisibility.rail);
+    setLayerVisibilitySafe(map, "layer-rail-construction", layerVisibility.construction);
+    setLayerVisibilitySafe(map, "layer-rail-stations", layerVisibility.rail);
+    setLayerVisibilitySafe(map, "layer-rail-station-labels", layerVisibility.rail);
+    setLayerVisibilitySafe(map, "layer-event-lines", layerVisibility.event);
+    setLayerVisibilitySafe(map, "layer-route-casing", layerVisibility.route);
+    setLayerVisibilitySafe(map, "layer-route-lines", layerVisibility.route);
+    setLayerVisibilitySafe(map, "layer-route-points", layerVisibility.route);
+    setLayerVisibilitySafe(map, "layer-event-points", layerVisibility.event);
+    setLayerVisibilitySafe(map, "layer-incidents", layerVisibility.incidents);
+    setLayerVisibilitySafe(map, "layer-user-halo", layerVisibility.user);
+    setLayerVisibilitySafe(map, "layer-user-dot", layerVisibility.user);
+    setLayerVisibilitySafe(map, "layer-posts", layerVisibility.posts);
+    setLayerVisibilitySafe(map, "layer-searched-place", layerVisibility.searchedPlace);
+
+    enforceLayerZOrder(map);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     styleVersion,
     railGeoJson,
@@ -860,6 +994,7 @@ export default function IstanbulMap(props: IstanbulMapProps) {
     incidentsGeoJson,
     userLocGeoJson,
     searchedPlaceGeoJson,
+    layerVisibility,
   ]);
 
   // Sidebar / layout resize tetiği
@@ -949,6 +1084,41 @@ export default function IstanbulMap(props: IstanbulMapProps) {
   return (
     <div className="relative h-full w-full overflow-hidden">
       <div ref={containerRef} className="h-full w-full" />
+
+      {/* Sol alt toplu taşıma yükleme durumu rozeti */}
+      {showRailNetwork && transitStatus !== "ready" && (
+        <div
+          role="status"
+          className={`pointer-events-auto absolute bottom-20 left-3 z-[1050] inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-md backdrop-blur-md sm:bottom-5 sm:left-4 ${
+            transitStatus === "loading"
+              ? "border-sky-500/30 bg-white/90 text-[#0F2942] dark:bg-slate-900/90 dark:text-sky-200"
+              : transitStatus === "fallback"
+              ? "border-amber-500/40 bg-amber-50/95 text-amber-800 dark:bg-slate-900/90 dark:text-amber-300"
+              : "border-rose-500/40 bg-rose-50/95 text-[#E11D48] dark:bg-slate-900/90 dark:text-rose-300"
+          }`}
+          title={transitStatusDetail || undefined}
+        >
+          {transitStatus === "loading" && (
+            <Loader2 className="h-3 w-3 animate-spin text-[#0284C7]" />
+          )}
+          <span
+            className={`h-2 w-2 rounded-full ${
+              transitStatus === "loading"
+                ? "bg-sky-500"
+                : transitStatus === "fallback"
+                ? "bg-amber-500"
+                : "bg-[#E11D48]"
+            }`}
+          />
+          <span>
+            {transitStatus === "loading"
+              ? "Toplu taşıma yükleniyor..."
+              : transitStatus === "fallback"
+              ? "Fallback aktif"
+              : "Toplu taşıma hatası"}
+          </span>
+        </div>
+      )}
 
       {/* Sağ alt yakınlaştırma / konum / sıfırlama kontrolleri */}
       <div className="pointer-events-auto absolute bottom-20 right-3 z-[1050] flex flex-col items-end gap-2 sm:bottom-5 sm:right-4">

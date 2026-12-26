@@ -29,6 +29,158 @@ export function emptyFeatureCollection<G extends Geometry = Geometry>(): Feature
   };
 }
 
+export type TransitLoadStatus = "loading" | "ready" | "fallback" | "error";
+
+/**
+ * İstanbul koordinatları için [lng, lat] sırasını doğrular ve ters gelmişse düzeltir.
+ * İstanbul yaklaşık: lng 27.5–30.5, lat 40.5–41.7
+ */
+export function ensureLngLatPair(
+  pair: readonly [number, number],
+  context = "coordinate"
+): [number, number] | null {
+  const a = Number(pair[0]);
+  const b = Number(pair[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+
+  // Ters [lat, lng] tespiti (örn. [41.03, 28.99])
+  if (a >= 39 && a <= 43 && b >= 26 && b <= 32) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn(`[MapLibre] Ters [lat, lng] koordinatı düzeltildi (${context}):`, [a, b]);
+    }
+    return [b, a];
+  }
+
+  return [a, b];
+}
+
+function normalizeFeatureCollectionCoords<T extends FeatureCollection>(
+  fc: T,
+  context: string
+): T {
+  const features = fc.features
+    .map((f) => {
+      if (!f || !f.geometry) return null;
+      if (f.geometry.type === "Point") {
+        const fixed = ensureLngLatPair(
+          f.geometry.coordinates as [number, number],
+          `${context}:Point`
+        );
+        if (!fixed) return null;
+        return {
+          ...f,
+          geometry: { ...f.geometry, coordinates: fixed },
+        };
+      }
+      if (f.geometry.type === "LineString") {
+        const fixedCoords = (f.geometry.coordinates as [number, number][])
+          .map((c) => ensureLngLatPair(c, `${context}:LineString`))
+          .filter((c): c is [number, number] => Boolean(c));
+        if (fixedCoords.length < 2) return null;
+        return {
+          ...f,
+          geometry: { ...f.geometry, coordinates: fixedCoords },
+        };
+      }
+      return f;
+    })
+    .filter((f): f is NonNullable<typeof f> => Boolean(f));
+
+  return {
+    ...fc,
+    features,
+  };
+}
+
+export async function fetchWithTimeout(
+  url: string,
+  timeoutMs = 6000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal, cache: "no-store" });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export interface TransitGeoJsonLoadResult {
+  lines: FeatureCollection<LineString>;
+  stations: FeatureCollection<Point>;
+  status: TransitLoadStatus;
+  sourceLabel: string;
+  error?: string;
+}
+
+export async function loadTransitFallbackGeoJson(
+  url = "/data/transit-fallback.geojson",
+  timeoutMs = 6000
+): Promise<TransitGeoJsonLoadResult> {
+  try {
+    const res = await fetchWithTimeout(url, timeoutMs);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const raw = (await res.json()) as FeatureCollection;
+    if (!raw || raw.type !== "FeatureCollection" || !Array.isArray(raw.features)) {
+      throw new Error("Geçersiz GeoJSON FeatureCollection şeması");
+    }
+
+    const normalized = normalizeFeatureCollectionCoords(raw, "transit-fallback");
+    const lines: Feature<LineString>[] = [];
+    const stations: Feature<Point>[] = [];
+
+    for (const f of normalized.features) {
+      const props = (f.properties ?? {}) as Record<string, unknown>;
+      const isConstruction = props.status === "construction";
+      if (f.geometry.type === "LineString") {
+        lines.push({
+          type: "Feature",
+          geometry: f.geometry as LineString,
+          properties: {
+            ...props,
+            isConstruction,
+            isFocused: false,
+            isDimmed: false,
+          },
+        });
+      } else if (f.geometry.type === "Point") {
+        stations.push({
+          type: "Feature",
+          geometry: f.geometry as Point,
+          properties: {
+            ...props,
+            isConstruction,
+            isFocused: false,
+            isDimmed: false,
+          },
+        });
+      }
+    }
+
+    if (lines.length === 0) {
+      throw new Error("Fallback GeoJSON içinde hat geometrisi bulunamadı");
+    }
+
+    return {
+      lines: { type: "FeatureCollection", features: lines },
+      stations: { type: "FeatureCollection", features: stations },
+      status: "fallback",
+      sourceLabel: "transit-fallback.geojson",
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Toplu taşıma verisi alınamadı";
+    console.warn("[MapLibre] transit-fallback.geojson yüklenemedi:", message);
+    const built = buildRailNetworkGeoJson(FALLBACK_RAIL_NETWORK, true, null);
+    return {
+      lines: built.lines,
+      stations: built.stations,
+      status: "error",
+      sourceLabel: "statik bellek fallback",
+      error: message,
+    };
+  }
+}
+
 /**
  * Yerel/İBB Açık Veri kaynaklı raylı sistem verisi için güvenli yükleyici.
  * Ağ veya JSON hatasında haritayı çökertmeden asgari M7/ana hat fallback verisi döndürür.
@@ -180,10 +332,14 @@ export const FALLBACK_RAIL_NETWORK: RailNetworkData = {
 };
 
 export async function loadRailNetworkWithFallback(
-  url = "/data/rail-network.json"
-): Promise<{ data: RailNetworkData; isFallback: boolean }> {
+  url = "/data/rail-network.json",
+  timeoutMs = 6000
+): Promise<{
+  data: RailNetworkData | null;
+  geoJson: TransitGeoJsonLoadResult;
+}> {
   try {
-    const res = await fetch(url, { cache: "force-cache" });
+    const res = await fetchWithTimeout(url, timeoutMs);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const parsed = (await res.json()) as RailNetworkData;
     if (
@@ -192,12 +348,28 @@ export async function loadRailNetworkWithFallback(
       Array.isArray(parsed.stations) &&
       parsed.lines.length > 0
     ) {
-      return { data: parsed, isFallback: false };
+      const built = buildRailNetworkGeoJson(parsed, true, null);
+      return {
+        data: parsed,
+        geoJson: {
+          lines: built.lines,
+          stations: built.stations,
+          status: "ready",
+          sourceLabel: "rail-network.json",
+        },
+      };
     }
     throw new Error("Geçersiz raylı sistem veri şeması");
   } catch (err) {
-    console.warn("[MapLibre] Raylı sistem verisi yüklenemedi, fallback kullanılıyor:", err);
-    return { data: FALLBACK_RAIL_NETWORK, isFallback: true };
+    console.warn(
+      "[MapLibre] Raylı sistem verisi yüklenemedi, transit-fallback.geojson deneniyor:",
+      err
+    );
+    const fallbackGeoJson = await loadTransitFallbackGeoJson();
+    return {
+      data: fallbackGeoJson.status === "error" ? FALLBACK_RAIL_NETWORK : null,
+      geoJson: fallbackGeoJson,
+    };
   }
 }
 
@@ -280,7 +452,7 @@ export function buildMapLibreStyle(options: {
     });
   }
 
-  if (showTraffic && apiKey) {
+  if (apiKey) {
     sources["tomtom-traffic"] = {
       type: "raster",
       tiles: [getTomTomTrafficFlowUrl(apiKey)],
@@ -291,6 +463,9 @@ export function buildMapLibreStyle(options: {
       id: "tomtom-traffic-layer",
       type: "raster",
       source: "tomtom-traffic",
+      layout: {
+        visibility: showTraffic ? "visible" : "none",
+      },
       paint: { "raster-opacity": 0.78 },
     });
   }
