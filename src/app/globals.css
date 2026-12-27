@@ -70,6 +70,11 @@ body {
   background: #090d14 !important;
 }
 
+/* Yalnızca ana OSM taban katmanına koyu tema filtresi (marker, rota, trafik ve popup etkilenmez) */
+.istanbul-map-container.istanbul-dark-base-tiles .leaflet-tile-pane .leaflet-layer:first-child {
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.9);
+}
+
 .istanbul-map-container .leaflet-control-attribution {
   background: rgba(255, 255, 255, 0.88) !important;
   color: #475569 !important;

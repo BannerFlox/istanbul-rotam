@@ -37,10 +37,10 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "dark",
     label: "Koyu",
-    shortDesc: "CartoDB Dark Matter",
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    shortDesc: "Koyu Tema · Anahtarsız OSM",
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
     previewBg: "linear-gradient(135deg, #0b1220 0%, #16243a 60%, #1e293b 100%)",
     previewAccent: "#D97706",
@@ -85,10 +85,10 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "transit",
     label: "Toplu Ulaşım",
-    shortDesc: "Yüksek Kontrast · Metro/M12/İETT",
-    url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+    shortDesc: "OSM · Metro / M12 / İETT",
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
     previewBg: "linear-gradient(135deg, #f8fafc 0%, #dbeafe 50%, #fee2e2 100%)",
     previewAccent: "#E11D48",

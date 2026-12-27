@@ -105,6 +105,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     isTrackingUser = false,
     isLocatingUser = false,
     userFollowTick = 0,
+    theme = "light",
     focusedLine,
     focusLineTick,
     iettRoutes,
@@ -289,19 +290,21 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       detectRetina: false,
     });
 
-    let topoFailed = false;
-    if (basemapId === "topo") {
-      let errorCount = 0;
-      baseLayer.on("tileerror", () => {
-        errorCount += 1;
-        if (!topoFailed && errorCount >= 3) {
-          topoFailed = true;
+    // Topo dışında herhangi bir altlık hata verirse temiz OSM yedeğine düş
+    let fallbackTriggered = false;
+    baseLayer.on("tileerror", (ev: L.TileErrorEvent) => {
+      if (ev.tile) {
+        ev.tile.style.visibility = "hidden";
+      }
+      if (basemapId === "topo") {
+        if (!fallbackTriggered) {
+          fallbackTriggered = true;
           callbacksRef.current.onTopoFallback?.(
             "Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi"
           );
         }
-      });
-    }
+      }
+    });
 
     baseLayer.addTo(map);
     baseLayer.bringToBack();
@@ -781,14 +784,17 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     return () => window.clearTimeout(t);
   }, [mapResizeTick]);
 
-  return (
-    <div className="relative h-full w-full overflow-hidden">
-      <div
-        ref={containerRef}
-        className={`istanbul-map-container h-full w-full ${
-          routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""
-        }`}
-      />
+    const useDarkTileFilter =
+      basemapId === "dark" || (basemapId === "transit" && theme === "dark");
+
+    return (
+      <div className="relative h-full w-full overflow-hidden">
+        <div
+          ref={containerRef}
+          className={`istanbul-map-container h-full w-full ${
+            useDarkTileFilter ? "istanbul-dark-base-tiles" : ""
+          } ${routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""}`}
+        />
 
       {/* Sağ alt yakınlaştırma / sıfırlama / konum / katmanlar */}
       <div className="pointer-events-auto absolute bottom-20 right-3 z-[1025] flex flex-col items-end gap-2 sm:bottom-5 sm:right-4">
