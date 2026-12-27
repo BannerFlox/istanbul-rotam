@@ -39,11 +39,12 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "dark",
     label: "Koyu",
-    shortDesc: "Gerçek Koyu · Anahtarsız OSM",
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    shortDesc: "CartoDB Dark Matter (OSM Fallback)",
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    fallbackUrl: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     fallbackDarkFilter: true,
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
     maxZoom: 19,
     previewBg: "linear-gradient(135deg, #0b1220 0%, #16243a 60%, #1e293b 100%)",
     previewAccent: "#D97706",

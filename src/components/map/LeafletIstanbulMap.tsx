@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { Crosshair, Loader2, Minus, Plus, RotateCcw } from "lucide-react";
 import { BasemapId, getBasemapById } from "@/data/basemaps";
@@ -139,6 +139,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
   } = props;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [darkFallbackActive, setDarkFallbackActive] = useState(false);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const baseLayerUrlRef = useRef<string>("");
@@ -305,6 +306,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     if (!map) return;
 
     const bm = getBasemapById(basemapId);
+    setDarkFallbackActive(false);
 
     // Eski etiket overlay'ini güncelle
     if (overlayTileLayerRef.current) {
@@ -420,6 +422,9 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
           if (prev && prev !== fbLayer) {
             mapRef.current.removeLayer(prev);
           }
+        }
+        if (bm.fallbackDarkFilter) {
+          setDarkFallbackActive(true);
         }
       }
     });
@@ -907,7 +912,8 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
   }, [mapResizeTick, routeMode]);
 
   const useDarkTileFilter =
-    basemapId === "dark" || (basemapId === "transit" && theme === "dark");
+    (basemapId === "dark" && darkFallbackActive) ||
+    (basemapId === "transit" && theme === "dark");
 
   return (
     <div className="relative h-full w-full min-h-[300px] overflow-hidden">
