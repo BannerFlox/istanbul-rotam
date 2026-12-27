@@ -70,18 +70,8 @@ body {
   background: #090d14 !important;
 }
 
-/* Yalnızca baseTilePane (Leaflet DOM sınıfı: .leaflet-baseTile-pane) katmanına gerçek koyu tema filtresi */
-.istanbul-map-container.istanbul-dark-base-tiles {
-  background: #0b1017 !important;
-}
-
-.istanbul-map-container.istanbul-dark-base-tiles .leaflet-baseTile-pane {
-  background: #0b1017 !important;
-  filter: invert(1) hue-rotate(180deg) brightness(0.62) contrast(1.28) saturate(0.75);
-}
-
 .istanbul-map-container .leaflet-baseTile-pane {
-  transition: filter 0.15s ease;
+  background: transparent;
 }
 
 .istanbul-map-container .leaflet-control-attribution {

@@ -353,17 +353,7 @@ export function AppShell() {
         // yoksay
       }
 
-      if (nextId === "dark") {
-        setTheme("dark");
-        if (typeof document !== "undefined") {
-          document.documentElement.classList.add("dark");
-        }
-        try {
-          localStorage.setItem("istanbul-rotam-theme", "dark");
-        } catch {
-          // yoksay
-        }
-      } else if (nextId === "voyager") {
+      if (nextId === "voyager") {
         setTheme("light");
         if (typeof document !== "undefined") {
           document.documentElement.classList.remove("dark");

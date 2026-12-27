@@ -1,6 +1,5 @@
 export type BasemapId =
   | "voyager"
-  | "dark"
   | "satellite"
   | "hybrid"
   | "topo"
@@ -12,7 +11,6 @@ export interface BasemapDefinition {
   shortDesc: string;
   url: string;
   fallbackUrl?: string;
-  fallbackDarkFilter?: boolean;
   overlayUrl?: string;
   attribution: string;
   maxZoom: number;
@@ -35,19 +33,6 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
     previewBg: "linear-gradient(135deg, #f1efe9 0%, #c8e3f5 55%, #d6ead7 100%)",
     previewAccent: "#0F2942",
     isDarkLike: false,
-  },
-  {
-    id: "dark",
-    label: "Koyu",
-    shortDesc: "Koyu Tema · OSM Altlık",
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-    fallbackDarkFilter: true,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 19,
-    previewBg: "linear-gradient(135deg, #0b1220 0%, #16243a 60%, #1e293b 100%)",
-    previewAccent: "#D97706",
-    isDarkLike: true,
   },
   {
     id: "satellite",

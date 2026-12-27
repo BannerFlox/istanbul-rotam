@@ -12,7 +12,6 @@ import {
   Loader2,
   Map as MapIcon,
   Mountain,
-  Moon,
   Search,
   TrainFront,
   X,
@@ -21,8 +20,6 @@ import { BASEMAP_OPTIONS, BasemapId } from "@/data/basemaps";
 
 function BasemapMiniIcon({ id }: { id: BasemapId }) {
   switch (id) {
-    case "dark":
-      return <Moon className="h-3 w-3 text-white drop-shadow" />;
     case "satellite":
       return <Globe className="h-3 w-3 text-white drop-shadow" />;
     case "hybrid":
