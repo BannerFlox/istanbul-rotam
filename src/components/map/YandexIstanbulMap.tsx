@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Compass, Minus, Plus } from "lucide-react";
+import { Compass, Crosshair, Loader2, Minus, Plus, RotateCcw } from "lucide-react";
+import { BasemapId } from "@/data/basemaps";
+import {
+  getTomTomApiKey,
+  getTomTomTrafficFlowUrl,
+  TrafficIncident,
+} from "@/lib/tomtom";
+import { mergeCatalogIntoRailNetwork } from "@/lib/transitCatalog";
 import {
   getYandexMapsApiKey,
   loadYandexMaps,
@@ -21,6 +28,7 @@ import {
   RailNetworkData,
   RailNetworkStation,
   RouteWaypoint,
+  ThemeMode,
   TransitItinerary,
 } from "@/types";
 import { CalculatedRouteData } from "@/components/transit/RoutePlanner";
@@ -36,6 +44,15 @@ interface YandexIstanbulMapProps {
   railNetwork: RailNetworkData | null;
   showRailNetwork: boolean;
   showConstructionLines: boolean;
+  showTraffic?: boolean;
+  basemapId?: BasemapId;
+  showTrafficIncidents?: boolean;
+  trafficIncidents?: TrafficIncident[];
+  userLocation?: { lat: number; lng: number; accuracy: number } | null;
+  isTrackingUser?: boolean;
+  isLocatingUser?: boolean;
+  userFollowTick?: number;
+  theme?: ThemeMode;
   focusedLine: RailLine | null;
   focusLineTick: number;
   iettRoutes: IettRoute[];
@@ -58,9 +75,15 @@ interface YandexIstanbulMapProps {
   onAddPostAtLocation: (place: NominatimPlace) => void;
   onAddWaypointFromPlace: (place: NominatimPlace) => void;
   onConstructionNotice: (name: string) => void;
-  onFallback: (reason: string) => void;
+  onFallback?: (reason: string) => void;
   onViewportCenterChange?: (lat: number, lng: number) => void;
   onResetViewRef?: (resetFn: () => void) => void;
+  onLocateMe?: () => void;
+  onTrafficError?: () => void;
+  onAddPostAtIncident?: (inc: TrafficIncident) => void;
+  onRouteFromUserLocation?: () => void;
+  mapResizeTick?: number;
+  layersFab?: React.ReactNode;
 }
 
 function escapeHtml(text: string): string {
@@ -79,6 +102,15 @@ export default function YandexIstanbulMap({
   railNetwork,
   showRailNetwork,
   showConstructionLines,
+  showTraffic = false,
+  basemapId = "voyager",
+  showTrafficIncidents = false,
+  trafficIncidents = [],
+  userLocation = null,
+  isTrackingUser = false,
+  isLocatingUser = false,
+  userFollowTick = 0,
+  theme = "light",
   focusedLine,
   focusLineTick,
   iettRoutes,
@@ -104,6 +136,11 @@ export default function YandexIstanbulMap({
   onFallback,
   onViewportCenterChange,
   onResetViewRef,
+  onLocateMe,
+  onAddPostAtIncident,
+  onRouteFromUserLocation,
+  mapResizeTick = 0,
+  layersFab,
 }: YandexIstanbulMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<YMapsMap | null>(null);
@@ -117,6 +154,9 @@ export default function YandexIstanbulMap({
   const liveColRef = useRef<YMapsCollection | null>(null);
   const postsColRef = useRef<YMapsCollection | null>(null);
   const searchColRef = useRef<YMapsCollection | null>(null);
+  const incidentsColRef = useRef<YMapsCollection | null>(null);
+  const userLocationColRef = useRef<YMapsCollection | null>(null);
+  const tomtomTrafficLayerRef = useRef<unknown | null>(null);
   const postPlacemarkMapRef = useRef<Map<string, YMapsGeoObject>>(new Map());
   const searchPlacemarkRef = useRef<YMapsGeoObject | null>(null);
 
@@ -151,21 +191,26 @@ export default function YandexIstanbulMap({
     searchedPlaceRef.current = searchedPlace;
   });
 
+  const effectiveRailNetwork = useMemo(
+    () => mergeCatalogIntoRailNetwork(railNetwork),
+    [railNetwork]
+  );
+
   const stationMap = useMemo(() => {
     const m = new Map<string, RailNetworkStation>();
-    if (railNetwork) {
-      for (const s of railNetwork.stations) m.set(s.id, s);
+    if (effectiveRailNetwork) {
+      for (const s of effectiveRailNetwork.stations) m.set(s.id, s);
     }
     return m;
-  }, [railNetwork]);
+  }, [effectiveRailNetwork]);
 
   const lineMap = useMemo(() => {
     const m = new Map<string, RailLine>();
-    if (railNetwork) {
-      for (const l of railNetwork.lines) m.set(l.id, l);
+    if (effectiveRailNetwork) {
+      for (const l of effectiveRailNetwork.lines) m.set(l.id, l);
     }
     return m;
-  }, [railNetwork]);
+  }, [effectiveRailNetwork]);
 
   // 1. Yandex Maps tekil başlatma (double init korumalı)
   useEffect(() => {
@@ -173,8 +218,8 @@ export default function YandexIstanbulMap({
     const apiKey = getYandexMapsApiKey();
 
     if (!apiKey) {
-      onFallbackRef.current(
-        "Yandex Maps API anahtarı bulunamadı; güvenli OpenStreetMap görünümü açıldı."
+      onFallbackRef.current?.(
+        "Yandex Maps API anahtarı bulunamadı; güvenli harita görünümü bekleniyor."
       );
       return;
     }
@@ -199,10 +244,17 @@ export default function YandexIstanbulMap({
           {
             center: ISTANBUL_CENTER,
             zoom: ISTANBUL_DEFAULT_ZOOM,
+            type:
+              basemapId === "satellite"
+                ? "yandex#satellite"
+                : basemapId === "hybrid"
+                ? "yandex#hybrid"
+                : "yandex#map",
             controls: [],
           },
           {
             suppressMapOpenBlock: true,
+            traffic: false, // Yandex'in kendi trafik katmanı kapalı; TomTom overlay kullanılıyor
           }
         );
 
@@ -217,6 +269,8 @@ export default function YandexIstanbulMap({
         const liveCol = new ymaps.GeoObjectCollection();
         const postsCol = new ymaps.GeoObjectCollection();
         const searchCol = new ymaps.GeoObjectCollection();
+        const incidentsCol = new ymaps.GeoObjectCollection();
+        const userLocationCol = new ymaps.GeoObjectCollection();
 
         railLinesColRef.current = railLinesCol;
         railStationsColRef.current = railStationsCol;
@@ -226,14 +280,18 @@ export default function YandexIstanbulMap({
         liveColRef.current = liveCol;
         postsColRef.current = postsCol;
         searchColRef.current = searchCol;
+        incidentsColRef.current = incidentsCol;
+        userLocationColRef.current = userLocationCol;
 
         map.geoObjects.add(iettCol);
         map.geoObjects.add(railLinesCol);
         map.geoObjects.add(railStationsCol);
         map.geoObjects.add(routeCol);
         map.geoObjects.add(eventCol);
+        map.geoObjects.add(incidentsCol);
         map.geoObjects.add(postsCol);
         map.geoObjects.add(liveCol);
+        map.geoObjects.add(userLocationCol);
         map.geoObjects.add(searchCol);
 
         // Harita tıklaması (Etkinlik rota çizimi veya rota modu)
@@ -314,7 +372,7 @@ export default function YandexIstanbulMap({
         tileMonitorTimer = window.setTimeout(() => {
           if (cancelled) return;
           if (loadedTiles === 0 && failedTiles >= 4) {
-            onFallbackRef.current(
+            onFallbackRef.current?.(
               "Yandex harita karoları yüklenemedi (API anahtarı veya ağ kısıtı). Yedek OpenStreetMap katmanı açıldı."
             );
           }
@@ -328,7 +386,7 @@ export default function YandexIstanbulMap({
           err instanceof Error
             ? err.message
             : "Yandex Haritalar başlatılamadı.";
-        onFallbackRef.current(`${msg} Yedek OpenStreetMap görünümü açıldı.`);
+        onFallbackRef.current?.(`${msg} Yedek OpenStreetMap görünümü açıldı.`);
       });
 
     return () => {
@@ -1089,6 +1147,153 @@ export default function YandexIstanbulMap({
     return () => window.clearTimeout(timer);
   }, [isMapReady, searchedPlace, searchTick]);
 
+  // TomTom Traffic Flow tile katmanı (Yandex traffic: false iken overlay olarak aç/kapa)
+  useEffect(() => {
+    const map = mapRef.current;
+    const ymaps = ymapsRef.current;
+    if (!isMapReady || !map || !ymaps || !map.layers || !ymaps.Layer) return;
+
+    const apiKey = getTomTomApiKey();
+    if (!showTraffic || !apiKey) {
+      if (tomtomTrafficLayerRef.current) {
+        try {
+          map.layers.remove(tomtomTrafficLayerRef.current);
+        } catch {
+          // Zaten kaldırılmış olabilir
+        }
+        tomtomTrafficLayerRef.current = null;
+      }
+      return;
+    }
+
+    if (tomtomTrafficLayerRef.current) return;
+
+    const flowTemplate = getTomTomTrafficFlowUrl(apiKey)
+      .replace("{z}", "%z")
+      .replace("{x}", "%x")
+      .replace("{y}", "%y");
+
+    const trafficLayer = new ymaps.Layer(flowTemplate, {
+      tileTransparent: true,
+      zIndex: 250,
+    });
+    map.layers.add(trafficLayer);
+    tomtomTrafficLayerRef.current = trafficLayer;
+
+    return () => {
+      if (tomtomTrafficLayerRef.current && map.layers) {
+        try {
+          map.layers.remove(tomtomTrafficLayerRef.current);
+        } catch {
+          // Cleanup sırasında sessizce geç
+        }
+        tomtomTrafficLayerRef.current = null;
+      }
+    };
+  }, [isMapReady, showTraffic]);
+
+  // Basemap (Standart / Uydu / Hibrit) değişimi
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || typeof map.setType !== "function") return;
+    const nextType =
+      basemapId === "satellite"
+        ? "yandex#satellite"
+        : basemapId === "hybrid"
+        ? "yandex#hybrid"
+        : "yandex#map";
+    try {
+      map.setType(nextType);
+    } catch {
+      // Tip değişimi desteklenmiyorsa atla
+    }
+  }, [isMapReady, basemapId]);
+
+  // TomTom Trafik Olayları (Incidents) katmanı
+  useEffect(() => {
+    const ymaps = ymapsRef.current;
+    const col = incidentsColRef.current;
+    if (!isMapReady || !ymaps || !col) return;
+    col.removeAll();
+    if (!showTrafficIncidents || trafficIncidents.length === 0) return;
+
+    for (const inc of trafficIncidents) {
+      const color =
+        inc.severity === "high"
+          ? "#E11D48"
+          : inc.severity === "medium"
+          ? "#F59E0B"
+          : "#0284C7";
+      const pm = new ymaps.Placemark(
+        [inc.lat, inc.lng],
+        {
+          hintContent: inc.title,
+          balloonContent: `<div style="font-family:system-ui,sans-serif;font-size:12px;max-width:220px;">
+            <div style="font-weight:700;color:${color};margin-bottom:3px;">${escapeHtml(inc.title)}</div>
+            <div style="color:#475569;font-size:11px;">${escapeHtml(inc.description)}</div>
+          </div>`,
+        },
+        {
+          preset: "islands#circleDotIcon",
+          iconColor: color,
+          zIndex: 980,
+        }
+      );
+      if (onAddPostAtIncident) {
+        pm.events.add("click", () => onAddPostAtIncident(inc));
+      }
+      col.add(pm);
+    }
+  }, [isMapReady, showTrafficIncidents, trafficIncidents, onAddPostAtIncident]);
+
+  // Kullanıcı konumu marker'ı
+  useEffect(() => {
+    const ymaps = ymapsRef.current;
+    const map = mapRef.current;
+    const col = userLocationColRef.current;
+    if (!isMapReady || !ymaps || !map || !col) return;
+    col.removeAll();
+    if (!userLocation) return;
+
+    const pm = new ymaps.Placemark(
+      [userLocation.lat, userLocation.lng],
+      {
+        hintContent: `Konumunuz (~${Math.round(userLocation.accuracy || 0)} m)`,
+        balloonContent: `<div style="font-family:system-ui,sans-serif;font-size:12px;">
+          <div style="font-weight:700;color:#0284C7;">Konumunuz</div>
+          <div style="font-size:11px;color:#475569;">Doğruluk: ~${Math.round(userLocation.accuracy || 0)} m</div>
+        </div>`,
+      },
+      {
+        preset: "islands#circleDotIcon",
+        iconColor: "#0284C7",
+        zIndex: 1050,
+      }
+    );
+    if (onRouteFromUserLocation) {
+      pm.events.add("click", () => onRouteFromUserLocation());
+    }
+    col.add(pm);
+
+    if (isTrackingUser || userFollowTick > 0) {
+      map.panTo([userLocation.lat, userLocation.lng], { duration: 400 });
+    }
+  }, [
+    isMapReady,
+    userLocation,
+    isTrackingUser,
+    userFollowTick,
+    onRouteFromUserLocation,
+  ]);
+
+  // Sidebar / kapsayıcı boyut değişiminde yeniden hizalama
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map) return;
+    const t = window.setTimeout(() => map.container.fitToViewport(), 80);
+    return () => window.clearTimeout(t);
+  }, [isMapReady, mapResizeTick]);
+
   const handleZoomIn = () => {
     const map = mapRef.current;
     if (!map) return;
@@ -1106,8 +1311,10 @@ export default function YandexIstanbulMap({
       <div
         ref={containerRef}
         className={`yandex-map-wrapper h-full w-full ${
-          routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""
-        }`}
+          theme === "dark" && basemapId !== "satellite" && basemapId !== "hybrid"
+            ? "[filter:invert(92%)_hue-rotate(180deg)_brightness(95%)_contrast(92%)]"
+            : ""
+        } ${routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""}`}
       />
 
       {!isMapReady && (

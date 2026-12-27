@@ -1,5 +1,8 @@
 import faresData from "@/data/fares.json";
-import { CURATED_TRANSIT_LINES } from "@/data/customTransitCatalog";
+import {
+  getMergedTransitLines,
+  mergeCatalogIntoRailNetwork,
+} from "@/lib/transitCatalog";
 import {
   distanceMeters,
   findStepByStepTransitRoute,
@@ -16,12 +19,45 @@ import {
 
 const fares = faresData as TransitFaresConfig;
 
+export const DEFAULT_MAX_WALK_METERS = 750;
+export const LONG_WALK_WARNING_METERS = 800;
+
 export interface MultiModalAlternative {
   id: string;
   badge: "recommended" | "alternative";
   label: string;
   subtitle: string;
+  totalWalkMeters: number;
+  hasLongWalkWarning: boolean;
   itinerary: TransitItinerary;
+}
+
+function computeTotalWalkMeters(itinerary: TransitItinerary): number {
+  let walkM = 0;
+  for (const step of itinerary.steps) {
+    if (step.kind === "walk") {
+      walkM += step.distanceMeters || 0;
+    }
+  }
+  return Math.round(walkM);
+}
+
+/**
+ * Akıllı rota skoru (düşük = daha iyi):
+ * - Toplam süreye dengeli ağırlık
+ * - 750 m üzeri yürüyüşe yüksek ceza puanı
+ * - Aktarma sayısına ölçülü ceza puanı
+ */
+function scoreItinerary(itinerary: TransitItinerary): number {
+  const walkM = computeTotalWalkMeters(itinerary);
+  const baseDuration = itinerary.totalDurationMin;
+  const transferPenalty = itinerary.transferCount * 7.5;
+  const normalWalkPenalty = Math.min(walkM, DEFAULT_MAX_WALK_METERS) * 0.012;
+  const excessWalk = Math.max(0, walkM - DEFAULT_MAX_WALK_METERS);
+  const excessWalkPenalty = excessWalk * 0.065 + (walkM > LONG_WALK_WARNING_METERS ? 18 : 0);
+  const noTransitPenalty = itinerary.boardingCount === 0 && walkM > LONG_WALK_WARNING_METERS ? 80 : 0;
+
+  return baseDuration + transferPenalty + normalWalkPenalty + excessWalkPenalty + noTransitPenalty;
 }
 
 function getTransferFee(cardType: CardType, boardingIdx: number): number {
@@ -51,6 +87,7 @@ function nearestStopOnLine(
 }
 
 function buildDirectBusItinerary(
+  transitLines: CuratedTransitLine[],
   origin: RouteWaypoint,
   destination: RouteWaypoint,
   cardType: CardType
@@ -64,7 +101,7 @@ function buildDirectBusItinerary(
     totalScore: number;
   } | null = null;
 
-  for (const line of CURATED_TRANSIT_LINES) {
+  for (const line of transitLines) {
     if (line.stops.length < 2) continue;
     const s = nearestStopOnLine(line, origin.lat, origin.lng);
     const e = nearestStopOnLine(line, destination.lat, destination.lng);
@@ -73,7 +110,11 @@ function buildDirectBusItinerary(
 
     const totalWalk = s.distM + e.distM;
     const stopDiff = Math.abs(e.index - s.index);
-    const score = totalWalk * 1.4 + stopDiff * 180;
+    const walkPenalty =
+      totalWalk > DEFAULT_MAX_WALK_METERS
+        ? (totalWalk - DEFAULT_MAX_WALK_METERS) * 3.2
+        : 0;
+    const score = totalWalk * 1.4 + walkPenalty + stopDiff * 180;
     if (!best || score < best.totalScore) {
       best = {
         line,
@@ -186,6 +227,7 @@ function buildDirectBusItinerary(
 
 function buildRailPlusBusItinerary(
   railNetwork: RailNetworkData,
+  transitLines: CuratedTransitLine[],
   origin: RouteWaypoint,
   destination: RouteWaypoint,
   cardType: CardType
@@ -199,7 +241,7 @@ function buildRailPlusBusItinerary(
     score: number;
   } | null = null;
 
-  for (const line of CURATED_TRANSIT_LINES) {
+  for (const line of transitLines) {
     if (line.vehicle !== "bus" || line.stops.length < 2) continue;
     const endMatch = nearestStopOnLine(line, destination.lat, destination.lng);
     if (endMatch.distM > 1400) continue;
@@ -337,6 +379,11 @@ export function findMultiModalAlternatives(
   destination: RouteWaypoint,
   cardType: CardType
 ): MultiModalAlternative[] {
+  const effectiveRailNetwork = mergeCatalogIntoRailNetwork(railNetwork);
+  const transitLines: CuratedTransitLine[] = getMergedTransitLines().filter(
+    (l): l is CuratedTransitLine => l.vehicle === "bus" || l.vehicle === "ferry"
+  );
+
   const directDistM = distanceMeters(
     origin.lat,
     origin.lng,
@@ -351,15 +398,20 @@ export function findMultiModalAlternatives(
     itinerary: TransitItinerary;
   }> = [];
 
-  const railOnly = railNetwork
-    ? findStepByStepTransitRoute(railNetwork, origin, destination, cardType)
+  const railOnly = effectiveRailNetwork
+    ? findStepByStepTransitRoute(effectiveRailNetwork, origin, destination, cardType)
     : null;
 
   const isWalkOnlyRail =
     railOnly !== null && railOnly.boardingCount === 0;
 
-  // 1) Direkt İETT / Vapur adayı
-  const directBus = buildDirectBusItinerary(origin, destination, cardType);
+  // 1) Direkt İETT / Vapur / Metro katalog adayı (M12 + tüm transitLines)
+  const directBus = buildDirectBusItinerary(
+    transitLines,
+    origin,
+    destination,
+    cardType
+  );
   if (directBus) {
     candidates.push({
       id: "alt-direct-bus",
@@ -370,9 +422,10 @@ export function findMultiModalAlternatives(
   }
 
   // 2) Raylı + İETT Karma (Multi-Modal) adayı
-  if (railNetwork && directDistM > 1200) {
+  if (effectiveRailNetwork && directDistM > 750) {
     const combo = buildRailPlusBusItinerary(
-      railNetwork,
+      effectiveRailNetwork,
+      transitLines,
       origin,
       destination,
       cardType
@@ -388,14 +441,14 @@ export function findMultiModalAlternatives(
       candidates.push({
         id: "alt-combo",
         label: `Karma (${combo.usedLineCodes.join(" → ")})`,
-        subtitle: "Raylı Sistem + İETT Otobüs bağlantılı",
+        subtitle: "Raylı Sistem + İETT besleme bağlantılı",
         itinerary: combo,
       });
     }
   }
 
-  // 3) Sadece Raylı Sistem (1.2 km üzerinde asla salt yürüme ekleme!)
-  if (railOnly && (!isWalkOnlyRail || directDistM <= 1200)) {
+  // 3) Sadece Raylı Sistem (750 m üzerinde asla salt yürüme önerme, besleme bağlantısı tercih edilsin)
+  if (railOnly && (!isWalkOnlyRail || directDistM <= DEFAULT_MAX_WALK_METERS)) {
     const key = railOnly.usedLineCodes.join("→");
     if (
       !candidates.some(
@@ -409,13 +462,13 @@ export function findMultiModalAlternatives(
           : `Raylı (${railOnly.usedLineCodes.join(" → ")})`,
         subtitle: isWalkOnlyRail
           ? "Kısa mesafe yürüyüş rotası"
-          : "Sadece Raylı Sistem / Metrobüs",
+          : "Raylı Sistem / Metrobüs",
         itinerary: railOnly,
       });
     }
   }
 
-  // 1.2 km üzerinde hiç toplu taşıma adayı yoksa en yakın iki raylı istasyon arasını zorla
+  // Hiç toplu taşıma bağlantısı yoksa uyarı rozetiyle fallback ekle
   if (candidates.length === 0 && railOnly) {
     candidates.push({
       id: "alt-fallback-rail",
@@ -428,15 +481,24 @@ export function findMultiModalAlternatives(
     });
   }
 
-  // En hızlı ve en az yürümeli olanı öne al
+  // Yürüyüş cezası ve aktarma dengesine göre sırala
   candidates.sort(
-    (a, b) => a.itinerary.totalDurationMin - b.itinerary.totalDurationMin
+    (a, b) => scoreItinerary(a.itinerary) - scoreItinerary(b.itinerary)
   );
 
-  return candidates.slice(0, 3).map((c, idx) => ({
-    ...c,
-    badge: idx === 0 ? "recommended" : "alternative",
-  }));
+  return candidates.slice(0, 3).map((c, idx) => {
+    const totalWalkMeters = computeTotalWalkMeters(c.itinerary);
+    const hasLongWalkWarning = totalWalkMeters > LONG_WALK_WARNING_METERS;
+    return {
+      ...c,
+      totalWalkMeters,
+      hasLongWalkWarning,
+      subtitle: hasLongWalkWarning
+        ? `${c.subtitle} · Uzun yürüyüş (${Math.round(totalWalkMeters / 100) / 10} km)`
+        : c.subtitle,
+      badge: idx === 0 ? "recommended" : "alternative",
+    };
+  });
 }
 
 // --- Tek Tıkla Rota Paylaşım Linki (URL Query Param) ---

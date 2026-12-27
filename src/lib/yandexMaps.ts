@@ -27,6 +27,10 @@ export interface YMapsMap {
     add: (obj: YMapsGeoObject | YMapsCollection) => void;
     remove: (obj: YMapsGeoObject | YMapsCollection) => void;
   };
+  layers?: {
+    add: (layer: unknown) => void;
+    remove: (layer: unknown) => void;
+  };
   events: {
     add: (eventName: string, handler: (e: YMapsEvent) => void) => void;
     remove: (eventName: string, handler: (e: YMapsEvent) => void) => void;
@@ -52,6 +56,7 @@ export interface YMapsMap {
     bounds: [[number, number], [number, number]],
     options?: Record<string, unknown>
   ) => Promise<void>;
+  setType?: (type: string) => void;
   destroy: () => void;
 }
 
@@ -62,10 +67,15 @@ export interface YMapsNamespace {
     state: {
       center: [number, number];
       zoom: number;
+      type?: string;
       controls?: string[];
     },
     options?: Record<string, unknown>
   ) => YMapsMap;
+  Layer?: new (
+    tileUrlTemplate: string | ((tileNumber: [number, number], zoom: number) => string),
+    options?: Record<string, unknown>
+  ) => unknown;
   Placemark: new (
     coordinates: [number, number],
     properties?: Record<string, unknown>,

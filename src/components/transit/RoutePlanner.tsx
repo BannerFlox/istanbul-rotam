@@ -341,6 +341,36 @@ export function RoutePlanner({
   const [shareDesc, setShareDesc] = useState("");
   const [shareVisibility, setShareVisibility] = useState<PostVisibility>("public");
   const [isSharing, setIsSharing] = useState(false);
+  const [missingReportStatus, setMissingReportStatus] = useState<
+    "idle" | "sending" | "sent" | "error"
+  >("idle");
+
+  const handleReportMissingLine = async () => {
+    if (missingReportStatus === "sending" || missingReportStatus === "sent") return;
+    setMissingReportStatus("sending");
+    try {
+      const originLabel = waypoints[0]?.label || "Başlangıç";
+      const destinationLabel =
+        waypoints[waypoints.length - 1]?.label || "Varış";
+      const res = await fetch("/api/transit/report-missing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          originLabel,
+          destinationLabel,
+          note: "Rota önerisinde eksik veya güncel olmayan hat bildirildi.",
+        }),
+      });
+      if (res.ok) {
+        setMissingReportStatus("sent");
+        onNotify?.("success", "Eksik hat bildiriminiz kaydedildi.");
+      } else {
+        setMissingReportStatus("error");
+      }
+    } catch {
+      setMissingReportStatus("error");
+    }
+  };
 
   const manualFareBreakdown = useMemo(
     () => calculateIstanbulkartFare(cardType, vehicles, metrobusTierId),
@@ -618,7 +648,7 @@ export function RoutePlanner({
                             }`}
                           >
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
                                     alt.badge === "recommended"
@@ -630,12 +660,17 @@ export function RoutePlanner({
                                     ? "Önerilen"
                                     : "Alternatif"}
                                 </span>
+                                {alt.hasLongWalkWarning && (
+                                  <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-800 dark:text-amber-300">
+                                    Uzun yürüyüş
+                                  </span>
+                                )}
                                 <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
                                   {alt.label}
                                 </span>
                               </div>
                               <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">
-                                {alt.subtitle} · {alt.itinerary.transferCount} aktarma
+                                {alt.subtitle} · {alt.itinerary.transferCount} aktarma · İstanbulkart {formatTry(alt.itinerary.totalFareTry)}
                               </p>
                             </div>
                             <div className="shrink-0 text-right">
@@ -649,6 +684,23 @@ export function RoutePlanner({
                           </button>
                         );
                       })}
+                    </div>
+                    <div className="mt-2 flex items-center justify-end">
+                      <button
+                        type="button"
+                        onClick={() => void handleReportMissingLine()}
+                        disabled={
+                          missingReportStatus === "sending" ||
+                          missingReportStatus === "sent"
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/20 disabled:opacity-60 dark:text-amber-300"
+                      >
+                        {missingReportStatus === "sent"
+                          ? "Bildirildi"
+                          : missingReportStatus === "sending"
+                          ? "Gönderiliyor..."
+                          : "Eksik hat bildir"}
+                      </button>
                     </div>
                   </div>
                 )}
