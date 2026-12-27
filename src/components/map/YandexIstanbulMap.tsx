@@ -80,6 +80,7 @@ interface YandexIstanbulMapProps {
   onResetViewRef?: (resetFn: () => void) => void;
   onLocateMe?: () => void;
   onTrafficError?: () => void;
+  onTopoFallback?: (reason: string) => void;
   onAddPostAtIncident?: (inc: TrafficIncident) => void;
   onRouteFromUserLocation?: () => void;
   mapResizeTick?: number;
@@ -137,6 +138,7 @@ export default function YandexIstanbulMap({
   onViewportCenterChange,
   onResetViewRef,
   onLocateMe,
+  onTopoFallback,
   onAddPostAtIncident,
   onRouteFromUserLocation,
   mapResizeTick = 0,
@@ -176,6 +178,7 @@ export default function YandexIstanbulMap({
   const onFallbackRef = useRef(onFallback);
   const onViewportCenterChangeRef = useRef(onViewportCenterChange);
   const onResetViewRefProp = useRef(onResetViewRef);
+  const onTopoFallbackRef = useRef(onTopoFallback);
   const searchedPlaceRef = useRef(searchedPlace);
 
   useEffect(() => {
@@ -190,6 +193,7 @@ export default function YandexIstanbulMap({
     onFallbackRef.current = onFallback;
     onViewportCenterChangeRef.current = onViewportCenterChange;
     onResetViewRefProp.current = onResetViewRef;
+    onTopoFallbackRef.current = onTopoFallback;
     searchedPlaceRef.current = searchedPlace;
   });
 
@@ -1271,6 +1275,7 @@ export default function YandexIstanbulMap({
         if (settled || cancelled) return;
         settled = true;
         setTopoFallbackActive(true);
+        onTopoFallbackRef.current?.("Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi");
       }, 4000);
 
       probeImg.onload = () => {
@@ -1303,6 +1308,7 @@ export default function YandexIstanbulMap({
           rasterOverlayLayerRef.current = overlay;
         } catch {
           setTopoFallbackActive(true);
+          onTopoFallbackRef.current?.("Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi");
         }
       };
 
@@ -1311,6 +1317,7 @@ export default function YandexIstanbulMap({
         settled = true;
         window.clearTimeout(timer);
         setTopoFallbackActive(true);
+        onTopoFallbackRef.current?.("Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi");
       };
 
       probeImg.src = probeUrl;

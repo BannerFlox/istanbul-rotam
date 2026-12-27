@@ -362,6 +362,9 @@ export function AppShell() {
         }
       } else if (nextId === "voyager") {
         setTheme("light");
+        if (typeof document !== "undefined") {
+          document.documentElement.classList.remove("dark");
+        }
         try {
           localStorage.setItem("istanbul-rotam-theme", "light");
         } catch {
@@ -2508,6 +2511,20 @@ export function AppShell() {
               "info",
               "Canlı trafik katmanı şu an kullanılamıyor; harita trafik olmadan gösteriliyor."
             );
+          }}
+          onTopoFallback={(reason) => {
+            setBasemapId("voyager");
+            setTheme("light");
+            if (typeof document !== "undefined") {
+              document.documentElement.classList.remove("dark");
+            }
+            try {
+              localStorage.setItem(BASEMAP_STORAGE_KEY, "voyager");
+              localStorage.setItem("istanbul-rotam-theme", "light");
+            } catch {
+              // yoksay
+            }
+            notify("info", reason);
           }}
           layersFab={
             <LayerControl

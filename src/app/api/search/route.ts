@@ -190,10 +190,6 @@ async function fetchTomTom(
 
   const params = new URLSearchParams({
     key: apiKey,
-    countrySet: "TR",
-    lat: "41.0082",
-    lon: "28.9784",
-    radius: "65000",
     limit: "10",
     language: "tr-TR",
   });
@@ -238,7 +234,7 @@ async function fetchTomTom(
     const displayName =
       subParts.length > 0
         ? subParts.join(", ")
-        : item.address?.freeformAddress || "İstanbul";
+        : item.address?.freeformAddress || "Dünya";
 
     return {
       placeId: `tt-${item.id || idx}`,
@@ -261,9 +257,6 @@ async function fetchNominatim(
     format: "jsonv2",
     addressdetails: "1",
     q: query,
-    viewbox: "28.0,41.4,29.9,40.8",
-    bounded: "1",
-    countrycodes: "tr",
     limit: "10",
     "accept-language": "tr",
   });

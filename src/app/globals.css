@@ -203,12 +203,14 @@ body {
   background: #090d14;
 }
 
-.dark .yandex-map-wrapper:not(.ymaps-satellite-mode) [class*="ground-pane"],
+.dark .yandex-map-wrapper.ymaps-dark-mode [class*="ground-pane"],
 .yandex-map-wrapper.ymaps-dark-mode [class*="ground-pane"] {
   filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.92);
+  transition: filter 0.18s ease;
 }
 
-.dark .yandex-map-wrapper [class*="ground-pane"] {
+.yandex-map-wrapper:not(.ymaps-dark-mode) [class*="ground-pane"] {
+  filter: none !important;
   transition: filter 0.18s ease;
 }
 

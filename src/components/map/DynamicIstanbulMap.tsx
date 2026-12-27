@@ -77,6 +77,7 @@ interface DynamicIstanbulMapProps {
   onResetViewRef?: (resetFn: () => void) => void;
   onLocateMe?: () => void;
   onTrafficError?: () => void;
+  onTopoFallback?: (reason: string) => void;
   onAddPostAtIncident?: (inc: TrafficIncident) => void;
   onRouteFromUserLocation?: () => void;
   mapResizeTick?: number;
