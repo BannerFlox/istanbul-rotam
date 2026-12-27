@@ -70,8 +70,9 @@ body {
   background: #090d14 !important;
 }
 
-.istanbul-map-container .leaflet-baseTile-pane {
-  background: transparent;
+.istanbul-map-container .leaflet-tile-pane {
+  opacity: 1 !important;
+  visibility: visible !important;
 }
 
 .istanbul-map-container .leaflet-control-attribution {
