@@ -162,6 +162,7 @@ export default function YandexIstanbulMap({
   const searchPlacemarkRef = useRef<YMapsGeoObject | null>(null);
 
   const [isMapReady, setIsMapReady] = useState(false);
+  const [topoFallbackActive, setTopoFallbackActive] = useState(false);
 
   // Güncel callback ve state ref'leri (event listener kapanmaları önlenir)
   const routeModeRef = useRef(routeMode);
@@ -1148,15 +1149,15 @@ export default function YandexIstanbulMap({
     return () => window.clearTimeout(timer);
   }, [isMapReady, searchedPlace, searchTick]);
 
-  // TomTom Traffic Flow tile katmanı (Yandex traffic: false iken overlay olarak aç/kapa)
+  // TomTom Traffic Flow tile katmanı (Yandex traffic: false iken sphericalMercator projeksiyonu ile hizalı overlay)
   useEffect(() => {
     const map = mapRef.current;
     const ymaps = ymapsRef.current;
     if (!isMapReady || !map || !ymaps || !map.layers || !ymaps.Layer) return;
 
     const apiKey = getTomTomApiKey();
-    if (!showTraffic || !apiKey) {
-      if (tomtomTrafficLayerRef.current) {
+    const removeTrafficLayer = () => {
+      if (tomtomTrafficLayerRef.current && map.layers) {
         try {
           map.layers.remove(tomtomTrafficLayerRef.current);
         } catch {
@@ -1164,32 +1165,56 @@ export default function YandexIstanbulMap({
         }
         tomtomTrafficLayerRef.current = null;
       }
+    };
+
+    if (!showTraffic || !apiKey) {
+      removeTrafficLayer();
       return;
     }
 
-    if (tomtomTrafficLayerRef.current) return;
+    removeTrafficLayer();
 
-    const flowTemplate = getTomTomTrafficFlowUrl(apiKey)
-      .replace("{z}", "%z")
-      .replace("{x}", "%x")
-      .replace("{y}", "%y");
+    const baseTemplate = getTomTomTrafficFlowUrl(apiKey);
+    const getFlowTileUrl = (tileNumber: [number, number], zoom: number): string => {
+      if (zoom < 1 || zoom > 19) return "";
+      const maxTile = Math.pow(2, zoom);
+      const x = ((tileNumber[0] % maxTile) + maxTile) % maxTile;
+      const y = tileNumber[1];
+      if (y < 0 || y >= maxTile) return "";
+      return baseTemplate
+        .replace("{z}", String(zoom))
+        .replace("{x}", String(x))
+        .replace("{y}", String(y));
+    };
 
-    const trafficLayer = new ymaps.Layer(flowTemplate, {
+    const layerOptions: Record<string, unknown> = {
       tileTransparent: true,
-      zIndex: 250,
-    });
+      zIndex: 260,
+      brightness: 1,
+    };
+    if (ymaps.projection?.sphericalMercator) {
+      layerOptions.projection = ymaps.projection.sphericalMercator;
+    }
+
+    const trafficLayer = new ymaps.Layer(getFlowTileUrl, layerOptions);
     map.layers.add(trafficLayer);
     tomtomTrafficLayerRef.current = trafficLayer;
 
-    return () => {
-      if (tomtomTrafficLayerRef.current && map.layers) {
-        try {
-          map.layers.remove(tomtomTrafficLayerRef.current);
-        } catch {
-          // Cleanup sırasında sessizce geç
-        }
-        tomtomTrafficLayerRef.current = null;
+    // Pan / zoom / container resize sonrası katmanı temiz hizala
+    const handleRealign = () => {
+      try {
+        trafficLayer.update?.();
+      } catch {
+        // sessizce geç
       }
+    };
+    map.events.add("actionend", handleRealign);
+    map.events.add("boundschange", handleRealign);
+
+    return () => {
+      map.events.remove("actionend", handleRealign);
+      map.events.remove("boundschange", handleRealign);
+      removeTrafficLayer();
     };
   }, [isMapReady, showTraffic]);
 
@@ -1206,6 +1231,23 @@ export default function YandexIstanbulMap({
     const ymaps = ymapsRef.current;
     if (!isMapReady || !map) return;
 
+    let cancelled = false;
+    setTopoFallbackActive(false);
+
+    // Önceki raster overlay'i her geçişte kesin temizle (parçalı uydu kalıntısını önler)
+    const removeOverlay = () => {
+      if (rasterOverlayLayerRef.current && map.layers) {
+        try {
+          map.layers.remove(rasterOverlayLayerRef.current);
+        } catch {
+          // Zaten kaldırılmış olabilir
+        }
+        rasterOverlayLayerRef.current = null;
+      }
+    };
+    removeOverlay();
+
+    // Topo ve Toplu Ulaşım dahil uydu dışındaki tüm modlarda önce temiz yandex#map altlığına dön
     const nextType =
       basemapId === "satellite"
         ? "yandex#satellite"
@@ -1220,48 +1262,69 @@ export default function YandexIstanbulMap({
       }
     }
 
-    // Önceki raster overlay'i temizle
-    if (rasterOverlayLayerRef.current && map.layers) {
-      try {
-        map.layers.remove(rasterOverlayLayerRef.current);
-      } catch {
-        // Zaten kaldırılmış olabilir
-      }
-      rasterOverlayLayerRef.current = null;
-    }
+    // Topo modunda OpenTopoMap'i önce probe et; başarısızsa parçalı görüntü bırakmadan yedek altlık rozetini göster
+    if (basemapId === "topo" && map.layers && ymaps?.Layer) {
+      const probeUrl = "https://a.tile.opentopomap.org/12/2377/1535.png";
+      const probeImg = new Image();
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled || cancelled) return;
+        settled = true;
+        setTopoFallbackActive(true);
+      }, 4000);
 
-    // Topo veya Toplu Ulaşım seçiliyse ilgili raster katmanını ekle
-    if (map.layers && ymaps?.Layer) {
-      let template: string | null = null;
-      if (basemapId === "topo") {
-        template = "https://a.tile.opentopomap.org/%z/%x/%y.png";
-      } else if (basemapId === "transit") {
-        template = "https://tileserver.memomaps.de/tilegen/%z/%x/%y.png";
-      }
+      probeImg.onload = () => {
+        if (settled || cancelled || !map.layers || !ymaps.Layer) return;
+        settled = true;
+        window.clearTimeout(timer);
 
-      if (template) {
+        const subdomains = ["a", "b", "c"];
+        const topoTileUrl = (tileNumber: [number, number], zoom: number): string => {
+          if (zoom < 1 || zoom > 17) return "";
+          const maxTile = Math.pow(2, zoom);
+          const x = ((tileNumber[0] % maxTile) + maxTile) % maxTile;
+          const y = tileNumber[1];
+          if (y < 0 || y >= maxTile) return "";
+          const sub = subdomains[Math.abs(x + y) % subdomains.length];
+          return `https://${sub}.tile.opentopomap.org/${zoom}/${x}/${y}.png`;
+        };
+
+        const layerOptions: Record<string, unknown> = {
+          tileTransparent: false,
+          zIndex: 120,
+        };
+        if (ymaps.projection?.sphericalMercator) {
+          layerOptions.projection = ymaps.projection.sphericalMercator;
+        }
+
         try {
-          const overlay = new ymaps.Layer(template, {
-            tileTransparent: true,
-            zIndex: 120,
-          });
+          const overlay = new ymaps.Layer(topoTileUrl, layerOptions);
           map.layers.add(overlay);
           rasterOverlayLayerRef.current = overlay;
-        } catch (err) {
-          console.warn(`[YandexMap] ${basemapId} raster katmanı eklenemedi, fallback aktif:`, err);
+        } catch {
+          setTopoFallbackActive(true);
         }
-      }
+      };
+
+      probeImg.onerror = () => {
+        if (settled || cancelled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        setTopoFallbackActive(true);
+      };
+
+      probeImg.src = probeUrl;
+
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+        removeOverlay();
+      };
     }
 
     return () => {
-      if (rasterOverlayLayerRef.current && map.layers) {
-        try {
-          map.layers.remove(rasterOverlayLayerRef.current);
-        } catch {
-          // Cleanup
-        }
-        rasterOverlayLayerRef.current = null;
-      }
+      cancelled = true;
+      removeOverlay();
     };
   }, [isMapReady, basemapId]);
 
@@ -1381,6 +1444,17 @@ export default function YandexIstanbulMap({
             <Compass className="h-6 w-6 animate-spin" />
           </div>
           <p className="text-sm font-medium">Yandex Haritalar yükleniyor...</p>
+        </div>
+      )}
+
+      {/* Topo Fallback Rozeti */}
+      {basemapId === "topo" && topoFallbackActive && (
+        <div
+          role="status"
+          className="pointer-events-auto absolute bottom-20 right-16 z-[1040] inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-50/95 px-3 py-1.5 text-[11px] font-semibold text-amber-800 shadow-md backdrop-blur-md sm:bottom-5 sm:right-20 dark:bg-[#090d14]/95 dark:text-amber-300"
+        >
+          <span className="h-2 w-2 rounded-full bg-amber-500" />
+          <span>Topo tile yüklenemedi, yedek altlık aktif</span>
         </div>
       )}
 

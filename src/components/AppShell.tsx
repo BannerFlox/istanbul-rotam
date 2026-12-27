@@ -369,12 +369,16 @@ export function AppShell() {
         }
       } else if (nextId === "transit") {
         setShowRailNetwork(true);
+        setShowConstructionLines(true);
+        if (!showIettRoutes) {
+          void handleToggleIett();
+        }
       }
 
       const bm = getBasemapById(nextId);
       notify("info", `Harita stili değiştirildi: ${bm.label}`);
     },
-    [notify]
+    [notify, showIettRoutes]
   );
   const [showTrafficIncidents, setShowTrafficIncidents] = useState(false);
   const [trafficIncidents, setTrafficIncidents] = useState<TrafficIncident[]>([]);

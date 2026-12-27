@@ -75,7 +75,14 @@ export interface YMapsNamespace {
   Layer?: new (
     tileUrlTemplate: string | ((tileNumber: [number, number], zoom: number) => string),
     options?: Record<string, unknown>
-  ) => unknown;
+  ) => {
+    update?: () => void;
+    [key: string]: unknown;
+  };
+  projection?: {
+    sphericalMercator?: unknown;
+    wgs84Mercator?: unknown;
+  };
   Placemark: new (
     coordinates: [number, number],
     properties?: Record<string, unknown>,
