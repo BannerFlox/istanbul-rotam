@@ -140,6 +140,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const basePaneRef = useRef<HTMLElement | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const baseLayerUrlRef = useRef<string>("");
   const pendingBaseLayerRef = useRef<L.TileLayer | null>(null);
@@ -218,6 +219,12 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     // Dedicated pane for base tiles so dark filter NEVER touches TomTom traffic, rail, IETT, markers, or popups
     const basePane = map.createPane("baseTilePane");
     basePane.style.zIndex = "100";
+    basePane.style.background = basemapId === "dark" ? "#0b1017" : "";
+    basePane.style.filter =
+      basemapId === "dark"
+        ? "invert(1) hue-rotate(180deg) brightness(0.62) contrast(1.28) saturate(0.75)"
+        : "none";
+    basePaneRef.current = basePane;
 
     mapRef.current = map;
 
@@ -290,6 +297,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
+      basePaneRef.current = null;
       baseLayerRef.current = null;
       baseLayerUrlRef.current = "";
       pendingBaseLayerRef.current = null;
@@ -908,6 +916,20 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
 
   const useDarkTileFilter =
     basemapId === "dark" || (basemapId === "transit" && theme === "dark");
+
+  // Single-source inline DOM filter sync on baseTilePane (guarantees zero selector mismatch)
+  useEffect(() => {
+    const pane = basePaneRef.current;
+    if (!pane) return;
+    if (useDarkTileFilter) {
+      pane.style.background = "#0b1017";
+      pane.style.filter =
+        "invert(1) hue-rotate(180deg) brightness(0.62) contrast(1.28) saturate(0.75)";
+    } else {
+      pane.style.background = "";
+      pane.style.filter = "none";
+    }
+  }, [useDarkTileFilter]);
 
   return (
     <div className="relative h-full w-full min-h-[300px] overflow-hidden">
