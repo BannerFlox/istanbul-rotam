@@ -141,6 +141,8 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
+  const baseLayerUrlRef = useRef<string>("");
+  const pendingBaseLayerRef = useRef<L.TileLayer | null>(null);
   const overlayTileLayerRef = useRef<L.TileLayer | null>(null);
   const trafficLayerRef = useRef<L.TileLayer | null>(null);
 
@@ -261,39 +263,88 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       map.remove();
       mapRef.current = null;
       baseLayerRef.current = null;
+      baseLayerUrlRef.current = "";
+      pendingBaseLayerRef.current = null;
       overlayTileLayerRef.current = null;
       trafficLayerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2) 6 Doğal Altlık Modu (CSS invert hilesi olmadan)
+  // 2) Tek kaynaklı, cross-fade korumalı Altlık Modu (aynı URL'de katmanı silmez, beyaz ekran bırakmaz)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
     const bm = getBasemapById(basemapId);
 
-    if (baseLayerRef.current) {
-      map.removeLayer(baseLayerRef.current);
-      baseLayerRef.current = null;
-    }
+    // Eski etiket overlay'ini güncelle
     if (overlayTileLayerRef.current) {
       map.removeLayer(overlayTileLayerRef.current);
       overlayTileLayerRef.current = null;
     }
 
-    const baseLayer = L.tileLayer(bm.url, {
+    // Aynı tile URL kullanılıyorsa (ör. Normal ↔ Koyu OSM), mevcut katmanı kesinlikle silme!
+    if (baseLayerRef.current && baseLayerUrlRef.current === bm.url) {
+      if (pendingBaseLayerRef.current) {
+        map.removeLayer(pendingBaseLayerRef.current);
+        pendingBaseLayerRef.current = null;
+      }
+      if (bm.overlayUrl) {
+        const overlay = L.tileLayer(bm.overlayUrl, {
+          maxZoom: bm.maxZoom,
+          opacity: 0.92,
+          zIndex: 110,
+        });
+        overlay.addTo(map);
+        overlayTileLayerRef.current = overlay;
+      }
+      map.invalidateSize({ pan: false, animate: false });
+      return;
+    }
+
+    // Daha önce bekleyen yarım yüklenmiş katmanı temizle
+    if (pendingBaseLayerRef.current) {
+      map.removeLayer(pendingBaseLayerRef.current);
+      pendingBaseLayerRef.current = null;
+    }
+
+    const nextLayer = L.tileLayer(bm.url, {
       attribution: bm.attribution,
       maxZoom: bm.maxZoom,
       subdomains: bm.url.includes("{s}") ? ["a", "b", "c"] : [],
       detectRetina: false,
+      className: "istanbul-base-tile-layer",
+      zIndex: 100,
     });
 
-    // Tek seferlik tileerror fallback zinciri
+    // İlk yüklemede doğrudan ana katman yap; sonraki geçişlerde cross-fade uygula
+    if (!baseLayerRef.current) {
+      nextLayer.addTo(map);
+      nextLayer.bringToBack();
+      baseLayerRef.current = nextLayer;
+      baseLayerUrlRef.current = bm.url;
+    } else {
+      pendingBaseLayerRef.current = nextLayer;
+      nextLayer.addTo(map);
+      // Yeni katman yüklendiğinde eski katmanı kaldır (beyaz ekran sıfır!)
+      nextLayer.once("load", () => {
+        if (pendingBaseLayerRef.current !== nextLayer || !mapRef.current) return;
+        const old = baseLayerRef.current;
+        baseLayerRef.current = nextLayer;
+        baseLayerUrlRef.current = bm.url;
+        pendingBaseLayerRef.current = null;
+        if (old && old !== nextLayer) {
+          mapRef.current.removeLayer(old);
+        }
+        nextLayer.bringToBack();
+      });
+    }
+
+    // Tek seferlik tileerror fallback: çalışan katmanı asla düşürme
     let fallbackTriggered = false;
     let errorCount = 0;
-    baseLayer.on("tileerror", (ev: L.TileErrorEvent) => {
+    nextLayer.on("tileerror", (ev: L.TileErrorEvent) => {
       if (ev.tile) {
         ev.tile.style.visibility = "hidden";
       }
@@ -302,6 +353,10 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
 
       if (basemapId === "topo" && errorCount >= 1) {
         fallbackTriggered = true;
+        if (pendingBaseLayerRef.current === nextLayer && mapRef.current) {
+          mapRef.current.removeLayer(nextLayer);
+          pendingBaseLayerRef.current = null;
+        }
         callbacksRef.current.onTopoFallback?.(
           "Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi"
         );
@@ -312,30 +367,37 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       fallbackTriggered = true;
 
       if (bm.fallbackUrl && mapRef.current) {
-        if (baseLayerRef.current) {
-          mapRef.current.removeLayer(baseLayerRef.current);
+        if (pendingBaseLayerRef.current === nextLayer) {
+          mapRef.current.removeLayer(nextLayer);
+          pendingBaseLayerRef.current = null;
         }
-        const fbLayer = L.tileLayer(bm.fallbackUrl, {
-          attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-          maxZoom: 19,
-          subdomains: bm.fallbackUrl.includes("{s}") ? ["a", "b", "c"] : [],
-          detectRetina: false,
-        });
-        fbLayer.addTo(mapRef.current);
-        fbLayer.bringToBack();
-        baseLayerRef.current = fbLayer;
+        if (baseLayerUrlRef.current !== bm.fallbackUrl) {
+          const fbLayer = L.tileLayer(bm.fallbackUrl, {
+            attribution:
+              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            maxZoom: 19,
+            subdomains: bm.fallbackUrl.includes("{s}") ? ["a", "b", "c"] : [],
+            detectRetina: false,
+            className: "istanbul-base-tile-layer",
+            zIndex: 100,
+          });
+          const prev = baseLayerRef.current;
+          fbLayer.addTo(mapRef.current);
+          fbLayer.bringToBack();
+          baseLayerRef.current = fbLayer;
+          baseLayerUrlRef.current = bm.fallbackUrl;
+          if (prev && prev !== fbLayer) {
+            mapRef.current.removeLayer(prev);
+          }
+        }
       }
     });
-
-    baseLayer.addTo(map);
-    baseLayer.bringToBack();
-    baseLayerRef.current = baseLayer;
 
     if (bm.overlayUrl) {
       const overlay = L.tileLayer(bm.overlayUrl, {
         maxZoom: bm.maxZoom,
         opacity: 0.92,
+        zIndex: 110,
       });
       overlay.addTo(map);
       overlayTileLayerRef.current = overlay;
