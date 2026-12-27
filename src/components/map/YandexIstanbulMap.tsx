@@ -157,6 +157,7 @@ export default function YandexIstanbulMap({
   const incidentsColRef = useRef<YMapsCollection | null>(null);
   const userLocationColRef = useRef<YMapsCollection | null>(null);
   const tomtomTrafficLayerRef = useRef<unknown | null>(null);
+  const rasterOverlayLayerRef = useRef<unknown | null>(null);
   const postPlacemarkMapRef = useRef<Map<string, YMapsGeoObject>>(new Map());
   const searchPlacemarkRef = useRef<YMapsGeoObject | null>(null);
 
@@ -1199,21 +1200,69 @@ export default function YandexIstanbulMap({
     map.container.fitToViewport();
   }, [isMapReady, theme]);
 
-  // Basemap (Standart / Uydu / Hibrit) değişimi
+  // Basemap (Normal / Koyu / Uydu / Hibrit / Topo / Toplu Ulaşım) değişimi
   useEffect(() => {
     const map = mapRef.current;
-    if (!isMapReady || !map || typeof map.setType !== "function") return;
+    const ymaps = ymapsRef.current;
+    if (!isMapReady || !map) return;
+
     const nextType =
       basemapId === "satellite"
         ? "yandex#satellite"
         : basemapId === "hybrid"
         ? "yandex#hybrid"
         : "yandex#map";
-    try {
-      map.setType(nextType);
-    } catch {
-      // Tip değişimi desteklenmiyorsa atla
+    if (typeof map.setType === "function") {
+      try {
+        map.setType(nextType);
+      } catch {
+        // Tip değişimi desteklenmiyorsa atla
+      }
     }
+
+    // Önceki raster overlay'i temizle
+    if (rasterOverlayLayerRef.current && map.layers) {
+      try {
+        map.layers.remove(rasterOverlayLayerRef.current);
+      } catch {
+        // Zaten kaldırılmış olabilir
+      }
+      rasterOverlayLayerRef.current = null;
+    }
+
+    // Topo veya Toplu Ulaşım seçiliyse ilgili raster katmanını ekle
+    if (map.layers && ymaps?.Layer) {
+      let template: string | null = null;
+      if (basemapId === "topo") {
+        template = "https://a.tile.opentopomap.org/%z/%x/%y.png";
+      } else if (basemapId === "transit") {
+        template = "https://tileserver.memomaps.de/tilegen/%z/%x/%y.png";
+      }
+
+      if (template) {
+        try {
+          const overlay = new ymaps.Layer(template, {
+            tileTransparent: true,
+            zIndex: 120,
+          });
+          map.layers.add(overlay);
+          rasterOverlayLayerRef.current = overlay;
+        } catch (err) {
+          console.warn(`[YandexMap] ${basemapId} raster katmanı eklenemedi, fallback aktif:`, err);
+        }
+      }
+    }
+
+    return () => {
+      if (rasterOverlayLayerRef.current && map.layers) {
+        try {
+          map.layers.remove(rasterOverlayLayerRef.current);
+        } catch {
+          // Cleanup
+        }
+        rasterOverlayLayerRef.current = null;
+      }
+    };
   }, [isMapReady, basemapId]);
 
   // TomTom Trafik Olayları (Incidents) katmanı
@@ -1320,6 +1369,8 @@ export default function YandexIstanbulMap({
         className={`yandex-map-wrapper h-full w-full ${
           basemapId === "satellite" || basemapId === "hybrid"
             ? "ymaps-satellite-mode"
+            : basemapId === "dark"
+            ? "ymaps-dark-mode"
             : ""
         } ${routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""}`}
       />

@@ -203,7 +203,8 @@ body {
   background: #090d14;
 }
 
-.dark .yandex-map-wrapper:not(.ymaps-satellite-mode) [class*="ground-pane"] {
+.dark .yandex-map-wrapper:not(.ymaps-satellite-mode) [class*="ground-pane"],
+.yandex-map-wrapper.ymaps-dark-mode [class*="ground-pane"] {
   filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.92);
 }
 

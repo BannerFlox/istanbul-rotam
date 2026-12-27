@@ -352,6 +352,25 @@ export function AppShell() {
       } catch {
         // yoksay
       }
+
+      if (nextId === "dark") {
+        setTheme("dark");
+        try {
+          localStorage.setItem("istanbul-rotam-theme", "dark");
+        } catch {
+          // yoksay
+        }
+      } else if (nextId === "voyager") {
+        setTheme("light");
+        try {
+          localStorage.setItem("istanbul-rotam-theme", "light");
+        } catch {
+          // yoksay
+        }
+      } else if (nextId === "transit") {
+        setShowRailNetwork(true);
+      }
+
       const bm = getBasemapById(nextId);
       notify("info", `Harita stili değiştirildi: ${bm.label}`);
     },
@@ -2585,6 +2604,47 @@ export function AppShell() {
                   }}
                 />
               )}
+
+              {/* Her zaman görünür Katmanlar Butonu (6 Harita Modu + Overlay) */}
+              <div className="relative z-[1200]">
+                <LayerControl
+                  basemapId={basemapId}
+                  onBasemapChange={handleBasemapChange}
+                  hasTomTomKey={hasTomTomKey}
+                  showTraffic={showTraffic}
+                  showTrafficIncidents={showTrafficIncidents}
+                  incidentCount={trafficIncidents.length}
+                  showRailNetwork={showRailNetwork}
+                  showConstructionLines={showConstructionLines}
+                  showIettRoutes={showIettRoutes}
+                  isLoadingRail={isLoadingRail}
+                  isLoadingIett={isLoadingIett}
+                  railStationCount={railNetwork?.stations.length ?? 0}
+                  activeLineCount={activeLineCount}
+                  constructionLineCount={constructionLineCount}
+                  iettCount={iettRoutes.length}
+                  iettFilterCode={iettFilterCode}
+                  onToggleTraffic={() => {
+                    if (!hasTomTomKey) {
+                      notify(
+                        "info",
+                        "Canlı trafik katmanı için NEXT_PUBLIC_TOMTOM_API_KEY tanımlanmalıdır."
+                      );
+                      return;
+                    }
+                    setShowTraffic((prev) => !prev);
+                  }}
+                  onToggleTrafficIncidents={() => {
+                    void handleToggleTrafficIncidents();
+                  }}
+                  onToggleRail={handleToggleRail}
+                  onToggleConstruction={() =>
+                    setShowConstructionLines((prev) => !prev)
+                  }
+                  onToggleIett={handleToggleIett}
+                  onIettFilterChange={setIettFilterCode}
+                />
+              </div>
 
               {/* Araçlar / Menü Açılır Butonu (DM, Tarife, Tema) */}
               <div className="relative">

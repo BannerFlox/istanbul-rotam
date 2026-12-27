@@ -135,7 +135,7 @@ export function LayerControl({
 
       {isOpen && (
         <div
-          className={`absolute right-0 z-[1100] w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 text-slate-900 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95 dark:text-slate-100 ${
+          className={`absolute right-0 z-[1200] w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 text-slate-900 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-[#090d14]/95 dark:text-slate-100 ${
             compactFab ? "bottom-13" : "top-11"
           }`}
         >

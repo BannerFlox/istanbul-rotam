@@ -24,8 +24,8 @@ export const BASEMAP_STORAGE_KEY = "istanbul-rotam-basemap";
 export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "voyager",
-    label: "Standart",
-    shortDesc: "Varsayılan · TomTom / OSM",
+    label: "Normal",
+    shortDesc: "Yandex Standart",
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -36,8 +36,8 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   },
   {
     id: "dark",
-    label: "Koyu (Gece)",
-    shortDesc: "TomTom Basic Night",
+    label: "Koyu",
+    shortDesc: "Gerçek Koyu / Siyah Tema",
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
       '&copy; <a href="https://www.tomtom.com">TomTom</a>',
@@ -72,8 +72,8 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   },
   {
     id: "topo",
-    label: "Arazi (Topo)",
-    shortDesc: "OpenTopoMap",
+    label: "Topo",
+    shortDesc: "Yükseklik / Arazi (Fallback)",
     url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
     attribution:
       'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
@@ -84,8 +84,8 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   },
   {
     id: "transit",
-    label: "Toplu Taşıma",
-    shortDesc: "MEMOMaps ÖPNV",
+    label: "Toplu Ulaşım",
+    shortDesc: "Metro / M12 / Otobüs",
     url: "https://tileserver.memomaps.de/tilegen/{z}/{x}/{y}.png",
     attribution:
       'Map &copy; <a href="https://memomaps.de/">MEMOMaps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
