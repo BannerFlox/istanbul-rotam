@@ -72,7 +72,7 @@ body {
 
 /* Yalnızca ana OSM taban katmanına koyu tema filtresi (marker, rota, trafik ve popup etkilenmez) */
 .istanbul-map-container.istanbul-dark-base-tiles .leaflet-tile-pane .leaflet-layer:first-child {
-  filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.9);
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.88);
 }
 
 .istanbul-map-container .leaflet-control-attribution {

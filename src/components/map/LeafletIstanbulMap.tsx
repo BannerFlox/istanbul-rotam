@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import L from "leaflet";
 import { Crosshair, Loader2, Minus, Plus, RotateCcw } from "lucide-react";
 import { BasemapId, getBasemapById } from "@/data/basemaps";
@@ -139,7 +139,6 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
   } = props;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [darkFallbackActive, setDarkFallbackActive] = useState(false);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const overlayTileLayerRef = useRef<L.TileLayer | null>(null);
@@ -274,7 +273,6 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     if (!map) return;
 
     const bm = getBasemapById(basemapId);
-    setDarkFallbackActive(false);
 
     if (baseLayerRef.current) {
       map.removeLayer(baseLayerRef.current);
@@ -292,7 +290,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       detectRetina: false,
     });
 
-    // Tek seferlik tileerror fallback zinciri (bozuk kareleri gizle, asla API KEY REQUIRED bırakma)
+    // Tek seferlik tileerror fallback zinciri
     let fallbackTriggered = false;
     let errorCount = 0;
     baseLayer.on("tileerror", (ev: L.TileErrorEvent) => {
@@ -300,15 +298,18 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
         ev.tile.style.visibility = "hidden";
       }
       errorCount += 1;
-      if (fallbackTriggered || errorCount < 2) return;
-      fallbackTriggered = true;
+      if (fallbackTriggered) return;
 
-      if (basemapId === "topo") {
+      if (basemapId === "topo" && errorCount >= 1) {
+        fallbackTriggered = true;
         callbacksRef.current.onTopoFallback?.(
           "Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi"
         );
         return;
       }
+
+      if (errorCount < 2) return;
+      fallbackTriggered = true;
 
       if (bm.fallbackUrl && mapRef.current) {
         if (baseLayerRef.current) {
@@ -324,10 +325,6 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
         fbLayer.addTo(mapRef.current);
         fbLayer.bringToBack();
         baseLayerRef.current = fbLayer;
-
-        if (bm.fallbackDarkFilter) {
-          setDarkFallbackActive(true);
-        }
       }
     });
 
@@ -799,28 +796,33 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     return () => window.clearTimeout(t);
   }, [searchedPlace, searchTick]);
 
-  // 12) Sidebar / layout resize senkronu
+  // 12) Rota modu ve sidebar/layout resize senkronu (haritayı unmount etmeden)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    let rafId = 0;
     const t = window.setTimeout(() => {
-      map.invalidateSize({ animate: false });
-    }, 70);
-    return () => window.clearTimeout(t);
-  }, [mapResizeTick]);
+      rafId = window.requestAnimationFrame(() => {
+        map.invalidateSize({ pan: false, animate: false });
+      });
+    }, 50);
+    return () => {
+      window.clearTimeout(t);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [mapResizeTick, routeMode]);
 
-    const useDarkTileFilter =
-      (basemapId === "dark" && darkFallbackActive) ||
-      (basemapId === "transit" && theme === "dark");
+  const useDarkTileFilter =
+    basemapId === "dark" || (basemapId === "transit" && theme === "dark");
 
-    return (
-      <div className="relative h-full w-full overflow-hidden">
-        <div
-          ref={containerRef}
-          className={`istanbul-map-container h-full w-full ${
-            useDarkTileFilter ? "istanbul-dark-base-tiles" : ""
-          } ${routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""}`}
-        />
+  return (
+    <div className="relative h-full w-full min-h-[300px] overflow-hidden">
+      <div
+        ref={containerRef}
+        className={`istanbul-map-container h-full w-full ${
+          useDarkTileFilter ? "istanbul-dark-base-tiles" : ""
+        } ${routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""}`}
+      />
 
       {/* Sağ alt yakınlaştırma / sıfırlama / konum / katmanlar */}
       <div className="pointer-events-auto absolute bottom-20 right-3 z-[1025] flex flex-col items-end gap-2 sm:bottom-5 sm:right-4">
