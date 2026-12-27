@@ -70,9 +70,14 @@ body {
   background: #090d14 !important;
 }
 
-/* Yalnızca baseTilePane (ana altlık) katmanına koyu tema filtresi (marker, rota, TomTom trafik ve popup etkilenmez) */
+/* Yalnızca baseTilePane (ana altlık) katmanına gerçek koyu tema filtresi (marker, rota, TomTom trafik ve popup etkilenmez) */
+.istanbul-map-container.istanbul-dark-base-tiles {
+  background: #0b1017 !important;
+}
+
 .istanbul-map-container.istanbul-dark-base-tiles .leaflet-baseTilePane-pane {
-  filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.88);
+  background: #0b1017 !important;
+  filter: invert(1) hue-rotate(180deg) brightness(0.62) contrast(1.28) saturate(0.75);
 }
 
 .istanbul-map-container .leaflet-baseTilePane-pane {
