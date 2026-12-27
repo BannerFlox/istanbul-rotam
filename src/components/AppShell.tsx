@@ -355,6 +355,9 @@ export function AppShell() {
 
       if (nextId === "dark") {
         setTheme("dark");
+        if (typeof document !== "undefined") {
+          document.documentElement.classList.add("dark");
+        }
         try {
           localStorage.setItem("istanbul-rotam-theme", "dark");
         } catch {

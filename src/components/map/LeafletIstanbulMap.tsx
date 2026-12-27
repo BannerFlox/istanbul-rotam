@@ -215,7 +215,35 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       attributionControl: true,
     });
 
+    // Dedicated pane for base tiles so dark filter NEVER touches TomTom traffic, rail, IETT, markers, or popups
+    const basePane = map.createPane("baseTilePane");
+    basePane.style.zIndex = "100";
+
     mapRef.current = map;
+
+    // Create initial base TileLayer immediately on mount (never 0 base layers)
+    const initialBm = getBasemapById(basemapId);
+    const initialBaseLayer = L.tileLayer(initialBm.url, {
+      pane: "baseTilePane",
+      attribution: initialBm.attribution,
+      maxZoom: initialBm.maxZoom,
+      subdomains: initialBm.url.includes("{s}") ? ["a", "b", "c"] : [],
+      detectRetina: false,
+    });
+    initialBaseLayer.addTo(map);
+    baseLayerRef.current = initialBaseLayer;
+    baseLayerUrlRef.current = initialBm.url;
+
+    if (initialBm.overlayUrl) {
+      const overlay = L.tileLayer(initialBm.overlayUrl, {
+        pane: "baseTilePane",
+        maxZoom: initialBm.maxZoom,
+        opacity: 0.92,
+        zIndex: 110,
+      });
+      overlay.addTo(map);
+      overlayTileLayerRef.current = overlay;
+    }
 
     iettGroupRef.current = L.layerGroup().addTo(map);
     railLinesGroupRef.current = L.layerGroup().addTo(map);
@@ -292,6 +320,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       }
       if (bm.overlayUrl) {
         const overlay = L.tileLayer(bm.overlayUrl, {
+          pane: "baseTilePane",
           maxZoom: bm.maxZoom,
           opacity: 0.92,
           zIndex: 110,
@@ -299,7 +328,9 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
         overlay.addTo(map);
         overlayTileLayerRef.current = overlay;
       }
-      map.invalidateSize({ pan: false, animate: false });
+      window.requestAnimationFrame(() => {
+        map.invalidateSize({ pan: false, animate: false });
+      });
       return;
     }
 
@@ -310,11 +341,11 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     }
 
     const nextLayer = L.tileLayer(bm.url, {
+      pane: "baseTilePane",
       attribution: bm.attribution,
       maxZoom: bm.maxZoom,
       subdomains: bm.url.includes("{s}") ? ["a", "b", "c"] : [],
       detectRetina: false,
-      className: "istanbul-base-tile-layer",
       zIndex: 100,
     });
 
@@ -345,7 +376,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     let fallbackTriggered = false;
     let errorCount = 0;
     nextLayer.on("tileerror", (ev: L.TileErrorEvent) => {
-      if (ev.tile) {
+      if (pendingBaseLayerRef.current === nextLayer && ev.tile) {
         ev.tile.style.visibility = "hidden";
       }
       errorCount += 1;
@@ -373,12 +404,12 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
         }
         if (baseLayerUrlRef.current !== bm.fallbackUrl) {
           const fbLayer = L.tileLayer(bm.fallbackUrl, {
+            pane: "baseTilePane",
             attribution:
               '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
             maxZoom: 19,
             subdomains: bm.fallbackUrl.includes("{s}") ? ["a", "b", "c"] : [],
             detectRetina: false,
-            className: "istanbul-base-tile-layer",
             zIndex: 100,
           });
           const prev = baseLayerRef.current;
@@ -395,6 +426,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
 
     if (bm.overlayUrl) {
       const overlay = L.tileLayer(bm.overlayUrl, {
+        pane: "baseTilePane",
         maxZoom: bm.maxZoom,
         opacity: 0.92,
         zIndex: 110,
