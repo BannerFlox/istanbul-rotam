@@ -21,15 +21,15 @@ import {
 import { CalculatedRouteData } from "@/components/transit/RoutePlanner";
 import { NominatimPlace } from "@/components/map/LocationSearch";
 
-const YandexMapComponent = dynamic(() => import("./YandexIstanbulMap"), {
+const LeafletMapComponent = dynamic(() => import("./LeafletIstanbulMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-100 text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+    <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-100 text-slate-500 dark:bg-[#090d14] dark:text-slate-400">
       <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-500/30 bg-teal-500/10 text-teal-600 dark:text-teal-300">
         <Compass className="h-6 w-6 animate-spin" />
       </div>
       <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-        Yandex İstanbul Haritası yükleniyor...
+        İstanbul Haritası yükleniyor...
       </p>
     </div>
   ),
@@ -90,7 +90,7 @@ export function DynamicIstanbulMap(props: DynamicIstanbulMapProps) {
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <YandexMapComponent {...props} />
+      <LeafletMapComponent {...props} />
 
       {!hasTomTomKey && !bannerDismissed && (
         <div

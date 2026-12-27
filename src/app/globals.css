@@ -67,11 +67,7 @@ body {
 }
 
 .dark .istanbul-map-container {
-  background: #090d16 !important;
-}
-
-.dark .istanbul-map-container .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(0.85);
+  background: #090d14 !important;
 }
 
 .istanbul-map-container .leaflet-control-attribution {
@@ -192,57 +188,4 @@ body {
     transform: scale(1.4);
     opacity: 0;
   }
-}
-
-/* Yandex Haritalar Açık & Koyu Tema ve Balon Uyarlaması */
-.yandex-map-wrapper {
-  background: #e2e8f0;
-}
-
-.dark .yandex-map-wrapper {
-  background: #090d14;
-}
-
-.dark .yandex-map-wrapper.ymaps-dark-mode [class*="ground-pane"],
-.yandex-map-wrapper.ymaps-dark-mode [class*="ground-pane"] {
-  filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.92);
-  transition: filter 0.18s ease;
-}
-
-.yandex-map-wrapper:not(.ymaps-dark-mode) [class*="ground-pane"] {
-  filter: none !important;
-  transition: filter 0.18s ease;
-}
-
-.yandex-map-wrapper [class*="places-pane"],
-.yandex-map-wrapper [class*="overlaps-pane"],
-.yandex-map-wrapper [class*="areas-pane"],
-.yandex-map-wrapper [class*="shadows-pane"],
-.yandex-map-wrapper [class*="balloon-pane"],
-.yandex-map-wrapper [class*="controls-pane"] {
-  filter: none !important;
-}
-
-.yandex-map-wrapper [class*="copyrights-pane"] {
-  opacity: 0.85;
-}
-
-.dark .yandex-map-wrapper [class*="balloon__layout"] {
-  background: #111827 !important;
-  color: #f1f5f9 !important;
-  border: 1px solid #1f2937 !important;
-  border-radius: 14px !important;
-}
-
-.dark .yandex-map-wrapper [class*="balloon__content"] {
-  background: #111827 !important;
-  color: #f1f5f9 !important;
-}
-
-.dark .yandex-map-wrapper [class*="balloon__tail"]::after {
-  background: #111827 !important;
-}
-
-.dark .yandex-map-wrapper [class*="balloon__close-button"] {
-  filter: invert(1);
 }

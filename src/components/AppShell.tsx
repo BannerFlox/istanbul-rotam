@@ -308,7 +308,7 @@ export function AppShell() {
   const notify = useCallback(
     (type: ToastMessage["type"], text: string) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, type, text }]);
+      setToasts([{ id, type, text }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 4500);
