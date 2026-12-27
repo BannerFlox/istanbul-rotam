@@ -11,6 +11,8 @@ export interface BasemapDefinition {
   label: string;
   shortDesc: string;
   url: string;
+  fallbackUrl?: string;
+  fallbackDarkFilter?: boolean;
   overlayUrl?: string;
   attribution: string;
   maxZoom: number;
@@ -27,6 +29,7 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
     label: "Normal",
     shortDesc: "OpenStreetMap Standart",
     url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    fallbackUrl: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
@@ -37,10 +40,12 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "dark",
     label: "Koyu",
-    shortDesc: "Koyu Tema · Anahtarsız OSM",
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    shortDesc: "CartoDB Dark Matter (OSM Fallback)",
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    fallbackUrl: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    fallbackDarkFilter: true,
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
     maxZoom: 19,
     previewBg: "linear-gradient(135deg, #0b1220 0%, #16243a 60%, #1e293b 100%)",
     previewAccent: "#D97706",
@@ -85,11 +90,12 @@ export const BASEMAP_OPTIONS: BasemapDefinition[] = [
   {
     id: "transit",
     label: "Toplu Ulaşım",
-    shortDesc: "OSM · Metro / M12 / İETT",
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    shortDesc: "MEMOMaps ÖPNV (OSM Fallback)",
+    url: "https://tileserver.memomaps.de/tilegen/{z}/{x}/{y}.png",
+    fallbackUrl: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 19,
+      'Map &copy; <a href="https://memomaps.de/">MEMOMaps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 18,
     previewBg: "linear-gradient(135deg, #f8fafc 0%, #dbeafe 50%, #fee2e2 100%)",
     previewAccent: "#E11D48",
     isDarkLike: false,

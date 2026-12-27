@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { Crosshair, Loader2, Minus, Plus, RotateCcw } from "lucide-react";
 import { BasemapId, getBasemapById } from "@/data/basemaps";
@@ -139,6 +139,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
   } = props;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [darkFallbackActive, setDarkFallbackActive] = useState(false);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const overlayTileLayerRef = useRef<L.TileLayer | null>(null);
@@ -273,6 +274,7 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     if (!map) return;
 
     const bm = getBasemapById(basemapId);
+    setDarkFallbackActive(false);
 
     if (baseLayerRef.current) {
       map.removeLayer(baseLayerRef.current);
@@ -290,18 +292,41 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       detectRetina: false,
     });
 
-    // Topo dışında herhangi bir altlık hata verirse temiz OSM yedeğine düş
+    // Tek seferlik tileerror fallback zinciri (bozuk kareleri gizle, asla API KEY REQUIRED bırakma)
     let fallbackTriggered = false;
+    let errorCount = 0;
     baseLayer.on("tileerror", (ev: L.TileErrorEvent) => {
       if (ev.tile) {
         ev.tile.style.visibility = "hidden";
       }
+      errorCount += 1;
+      if (fallbackTriggered || errorCount < 2) return;
+      fallbackTriggered = true;
+
       if (basemapId === "topo") {
-        if (!fallbackTriggered) {
-          fallbackTriggered = true;
-          callbacksRef.current.onTopoFallback?.(
-            "Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi"
-          );
+        callbacksRef.current.onTopoFallback?.(
+          "Topo altlığı şu an yanıt vermiyor, Normal haritaya geçildi"
+        );
+        return;
+      }
+
+      if (bm.fallbackUrl && mapRef.current) {
+        if (baseLayerRef.current) {
+          mapRef.current.removeLayer(baseLayerRef.current);
+        }
+        const fbLayer = L.tileLayer(bm.fallbackUrl, {
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+          maxZoom: 19,
+          subdomains: bm.fallbackUrl.includes("{s}") ? ["a", "b", "c"] : [],
+          detectRetina: false,
+        });
+        fbLayer.addTo(mapRef.current);
+        fbLayer.bringToBack();
+        baseLayerRef.current = fbLayer;
+
+        if (bm.fallbackDarkFilter) {
+          setDarkFallbackActive(true);
         }
       }
     });
@@ -785,7 +810,8 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
   }, [mapResizeTick]);
 
     const useDarkTileFilter =
-      basemapId === "dark" || (basemapId === "transit" && theme === "dark");
+      (basemapId === "dark" && darkFallbackActive) ||
+      (basemapId === "transit" && theme === "dark");
 
     return (
       <div className="relative h-full w-full overflow-hidden">
