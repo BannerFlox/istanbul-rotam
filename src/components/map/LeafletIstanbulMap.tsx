@@ -273,12 +273,13 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => {
-        map.invalidateSize({ animate: false });
+        map.invalidateSize({ pan: false, animate: false });
       });
       resizeObserver.observe(el);
     }
 
-    const handleWindowResize = () => map.invalidateSize({ animate: false });
+    const handleWindowResize = () =>
+      map.invalidateSize({ pan: false, animate: false });
     window.addEventListener("resize", handleWindowResize);
 
     onResetViewRef?.(() => {
@@ -434,6 +435,13 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
       overlay.addTo(map);
       overlayTileLayerRef.current = overlay;
     }
+
+    const rafId = window.requestAnimationFrame(() => {
+      map.invalidateSize({ pan: false, animate: false });
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
   }, [basemapId]);
 
   // 3) TomTom Traffic Flow Overlay (EPSG:3857 birebir hizalı)
@@ -894,15 +902,15 @@ export default function LeafletIstanbulMap(props: LeafletIstanbulMapProps) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    let rafId = 0;
-    const t = window.setTimeout(() => {
-      rafId = window.requestAnimationFrame(() => {
-        map.invalidateSize({ pan: false, animate: false });
-      });
-    }, 50);
+    const rafId = window.requestAnimationFrame(() => {
+      map.invalidateSize({ pan: false });
+    });
+    const timerId = window.setTimeout(() => {
+      map.invalidateSize({ pan: false });
+    }, 250);
     return () => {
-      window.clearTimeout(t);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
     };
   }, [mapResizeTick, routeMode]);
 
