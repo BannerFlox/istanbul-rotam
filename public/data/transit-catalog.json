@@ -10,39 +10,137 @@
       "status": "active",
       "terminals": "Göztepe 60. Yıl Parkı – Kazım Karabekir",
       "transfers": [
-        { "station": "Göztepe", "connectsTo": ["Marmaray"] },
-        { "station": "Ataşehir", "connectsTo": ["14ES", "19F", "130Ş"] },
-        { "station": "Kazım Karabekir", "connectsTo": ["M5", "11ÜS", "131T"] }
+        {
+          "station": "Göztepe",
+          "connectsTo": [
+            "Marmaray"
+          ]
+        },
+        {
+          "station": "Ataşehir",
+          "connectsTo": [
+            "14ES",
+            "19F",
+            "130Ş"
+          ]
+        },
+        {
+          "station": "Kazım Karabekir",
+          "connectsTo": [
+            "M5",
+            "11ÜS",
+            "131T"
+          ]
+        }
       ],
       "stops": [
-        { "name": "Göztepe 60. Yıl Parkı", "lat": 40.96964, "lng": 29.05665 },
-        { "name": "Göztepe", "lat": 40.97835, "lng": 29.06629 },
-        { "name": "Sahrayıcedit", "lat": 40.97995, "lng": 29.07714 },
-        { "name": "Yenisahra", "lat": 40.98521, "lng": 29.09062 },
-        { "name": "Ataşehir", "lat": 40.99064, "lng": 29.10407 },
-        { "name": "Finans Merkezi", "lat": 40.9993, "lng": 29.11085 },
-        { "name": "Site", "lat": 41.00834, "lng": 29.1129 },
-        { "name": "Atakent", "lat": 41.01603, "lng": 29.10183 },
-        { "name": "Çarşı / Ümraniye", "lat": 41.0241, "lng": 29.1014 },
-        { "name": "SBÜ Hastanesi", "lat": 41.03052, "lng": 29.10197 },
-        { "name": "Kazım Karabekir", "lat": 41.04273, "lng": 29.0988 }
+        {
+          "name": "Göztepe 60. Yıl Parkı",
+          "lat": 40.96964,
+          "lng": 29.05665
+        },
+        {
+          "name": "Göztepe",
+          "lat": 40.97835,
+          "lng": 29.06629
+        },
+        {
+          "name": "Sahrayıcedit",
+          "lat": 40.97995,
+          "lng": 29.07714
+        },
+        {
+          "name": "Yenisahra",
+          "lat": 40.98521,
+          "lng": 29.09062
+        },
+        {
+          "name": "Ataşehir",
+          "lat": 40.99064,
+          "lng": 29.10407
+        },
+        {
+          "name": "Finans Merkezi",
+          "lat": 40.9993,
+          "lng": 29.11085
+        },
+        {
+          "name": "Site",
+          "lat": 41.00834,
+          "lng": 29.1129
+        },
+        {
+          "name": "Atakent",
+          "lat": 41.01603,
+          "lng": 29.10183
+        },
+        {
+          "name": "Çarşı / Ümraniye",
+          "lat": 41.0241,
+          "lng": 29.1014
+        },
+        {
+          "name": "SBÜ Hastanesi",
+          "lat": 41.03052,
+          "lng": 29.10197
+        },
+        {
+          "name": "Kazım Karabekir",
+          "lat": 41.04273,
+          "lng": 29.0988
+        }
       ],
       "geojson": {
         "type": "LineString",
         "coordinates": [
-          [29.05665, 40.96964],
-          [29.06629, 40.97835],
-          [29.07714, 40.97995],
-          [29.09062, 40.98521],
-          [29.10407, 40.99064],
-          [29.11085, 40.9993],
-          [29.1129, 41.00834],
-          [29.10183, 41.01603],
-          [29.1014, 41.0241],
-          [29.10197, 41.03052],
-          [29.0988, 41.04273]
+          [
+            29.05665,
+            40.96964
+          ],
+          [
+            29.06629,
+            40.97835
+          ],
+          [
+            29.07714,
+            40.97995
+          ],
+          [
+            29.09062,
+            40.98521
+          ],
+          [
+            29.10407,
+            40.99064
+          ],
+          [
+            29.11085,
+            40.9993
+          ],
+          [
+            29.1129,
+            41.00834
+          ],
+          [
+            29.10183,
+            41.01603
+          ],
+          [
+            29.1014,
+            41.0241
+          ],
+          [
+            29.10197,
+            41.03052
+          ],
+          [
+            29.0988,
+            41.04273
+          ]
         ]
-      }
+      },
+      "mode": "metro",
+      "active": true
     },
     {
       "code": "14ES",
@@ -51,14 +149,44 @@
       "color": "#f97316",
       "status": "active",
       "stops": [
-        { "name": "Kadıköy Rıhtım", "lat": 40.9906, "lng": 29.0235 },
-        { "name": "Söğütlüçeşme", "lat": 40.9913, "lng": 29.0383 },
-        { "name": "Uzunçayır", "lat": 40.9979, "lng": 29.0568 },
-        { "name": "Yenisahra", "lat": 40.98521, "lng": 29.09062 },
-        { "name": "Ataşehir", "lat": 40.99064, "lng": 29.10407 },
-        { "name": "Finans Merkezi", "lat": 40.9993, "lng": 29.11085 },
-        { "name": "Esenşehir", "lat": 41.0046, "lng": 29.1532 }
-      ]
+        {
+          "name": "Kadıköy Rıhtım",
+          "lat": 40.9906,
+          "lng": 29.0235
+        },
+        {
+          "name": "Söğütlüçeşme",
+          "lat": 40.9913,
+          "lng": 29.0383
+        },
+        {
+          "name": "Uzunçayır",
+          "lat": 40.9979,
+          "lng": 29.0568
+        },
+        {
+          "name": "Yenisahra",
+          "lat": 40.98521,
+          "lng": 29.09062
+        },
+        {
+          "name": "Ataşehir",
+          "lat": 40.99064,
+          "lng": 29.10407
+        },
+        {
+          "name": "Finans Merkezi",
+          "lat": 40.9993,
+          "lng": 29.11085
+        },
+        {
+          "name": "Esenşehir",
+          "lat": 41.0046,
+          "lng": 29.1532
+        }
+      ],
+      "mode": "bus",
+      "active": true
     },
     {
       "code": "19F",
@@ -67,13 +195,39 @@
       "color": "#f97316",
       "status": "active",
       "stops": [
-        { "name": "Kadıköy Rıhtım", "lat": 40.9906, "lng": 29.0235 },
-        { "name": "Göztepe", "lat": 40.97835, "lng": 29.06629 },
-        { "name": "Sahrayıcedit", "lat": 40.97995, "lng": 29.07714 },
-        { "name": "Kozyatağı", "lat": 40.9756, "lng": 29.0989 },
-        { "name": "Ataşehir", "lat": 40.99064, "lng": 29.10407 },
-        { "name": "Kayışdağı", "lat": 40.9742, "lng": 29.1469 }
-      ]
+        {
+          "name": "Kadıköy Rıhtım",
+          "lat": 40.9906,
+          "lng": 29.0235
+        },
+        {
+          "name": "Göztepe",
+          "lat": 40.97835,
+          "lng": 29.06629
+        },
+        {
+          "name": "Sahrayıcedit",
+          "lat": 40.97995,
+          "lng": 29.07714
+        },
+        {
+          "name": "Kozyatağı",
+          "lat": 40.9756,
+          "lng": 29.0989
+        },
+        {
+          "name": "Ataşehir",
+          "lat": 40.99064,
+          "lng": 29.10407
+        },
+        {
+          "name": "Kayışdağı",
+          "lat": 40.9742,
+          "lng": 29.1469
+        }
+      ],
+      "mode": "bus",
+      "active": true
     },
     {
       "code": "15F",
@@ -82,12 +236,34 @@
       "color": "#f97316",
       "status": "active",
       "stops": [
-        { "name": "Kadıköy", "lat": 40.9906, "lng": 29.0235 },
-        { "name": "Üsküdar", "lat": 41.0253, "lng": 29.0128 },
-        { "name": "Beylerbeyi", "lat": 41.0431, "lng": 29.0402 },
-        { "name": "Çengelköy", "lat": 41.0504, "lng": 29.0528 },
-        { "name": "Beykoz", "lat": 41.1327, "lng": 29.0952 }
-      ]
+        {
+          "name": "Kadıköy",
+          "lat": 40.9906,
+          "lng": 29.0235
+        },
+        {
+          "name": "Üsküdar",
+          "lat": 41.0253,
+          "lng": 29.0128
+        },
+        {
+          "name": "Beylerbeyi",
+          "lat": 41.0431,
+          "lng": 29.0402
+        },
+        {
+          "name": "Çengelköy",
+          "lat": 41.0504,
+          "lng": 29.0528
+        },
+        {
+          "name": "Beykoz",
+          "lat": 41.1327,
+          "lng": 29.0952
+        }
+      ],
+      "mode": "bus",
+      "active": true
     },
     {
       "code": "16D",
@@ -96,13 +272,39 @@
       "color": "#f97316",
       "status": "active",
       "stops": [
-        { "name": "Kadıköy", "lat": 40.9906, "lng": 29.0235 },
-        { "name": "Göztepe 60. Yıl Parkı", "lat": 40.96964, "lng": 29.05665 },
-        { "name": "Bostancı", "lat": 40.9532, "lng": 29.0956 },
-        { "name": "Maltepe", "lat": 40.9254, "lng": 29.1319 },
-        { "name": "Kartal", "lat": 40.8976, "lng": 29.1886 },
-        { "name": "Pendik", "lat": 40.8781, "lng": 29.2335 }
-      ]
+        {
+          "name": "Kadıköy",
+          "lat": 40.9906,
+          "lng": 29.0235
+        },
+        {
+          "name": "Göztepe 60. Yıl Parkı",
+          "lat": 40.96964,
+          "lng": 29.05665
+        },
+        {
+          "name": "Bostancı",
+          "lat": 40.9532,
+          "lng": 29.0956
+        },
+        {
+          "name": "Maltepe",
+          "lat": 40.9254,
+          "lng": 29.1319
+        },
+        {
+          "name": "Kartal",
+          "lat": 40.8976,
+          "lng": 29.1886
+        },
+        {
+          "name": "Pendik",
+          "lat": 40.8781,
+          "lng": 29.2335
+        }
+      ],
+      "mode": "bus",
+      "active": true
     },
     {
       "code": "11ÜS",
@@ -111,13 +313,39 @@
       "color": "#f97316",
       "status": "active",
       "stops": [
-        { "name": "Üsküdar", "lat": 41.0253, "lng": 29.0128 },
-        { "name": "Altunizade", "lat": 41.0218, "lng": 29.0428 },
-        { "name": "Ümraniye", "lat": 41.0253, "lng": 29.0998 },
-        { "name": "Kazım Karabekir", "lat": 41.04273, "lng": 29.0988 },
-        { "name": "Çekmeköy", "lat": 41.0148, "lng": 29.1765 },
-        { "name": "Sultanbeyli", "lat": 40.9652, "lng": 29.2618 }
-      ]
+        {
+          "name": "Üsküdar",
+          "lat": 41.0253,
+          "lng": 29.0128
+        },
+        {
+          "name": "Altunizade",
+          "lat": 41.0218,
+          "lng": 29.0428
+        },
+        {
+          "name": "Ümraniye",
+          "lat": 41.0253,
+          "lng": 29.0998
+        },
+        {
+          "name": "Kazım Karabekir",
+          "lat": 41.04273,
+          "lng": 29.0988
+        },
+        {
+          "name": "Çekmeköy",
+          "lat": 41.0148,
+          "lng": 29.1765
+        },
+        {
+          "name": "Sultanbeyli",
+          "lat": 40.9652,
+          "lng": 29.2618
+        }
+      ],
+      "mode": "bus",
+      "active": true
     },
     {
       "code": "131T",
@@ -126,12 +354,34 @@
       "color": "#f97316",
       "status": "fallback",
       "stops": [
-        { "name": "Ümraniye", "lat": 41.0253, "lng": 29.0998 },
-        { "name": "SBÜ Hastanesi", "lat": 41.03052, "lng": 29.10197 },
-        { "name": "Kazım Karabekir", "lat": 41.04273, "lng": 29.0988 },
-        { "name": "Madenler", "lat": 41.0156, "lng": 29.1889 },
-        { "name": "Taşdelen", "lat": 41.0315, "lng": 29.2254 }
-      ]
+        {
+          "name": "Ümraniye",
+          "lat": 41.0253,
+          "lng": 29.0998
+        },
+        {
+          "name": "SBÜ Hastanesi",
+          "lat": 41.03052,
+          "lng": 29.10197
+        },
+        {
+          "name": "Kazım Karabekir",
+          "lat": 41.04273,
+          "lng": 29.0988
+        },
+        {
+          "name": "Madenler",
+          "lat": 41.0156,
+          "lng": 29.1889
+        },
+        {
+          "name": "Taşdelen",
+          "lat": 41.0315,
+          "lng": 29.2254
+        }
+      ],
+      "mode": "bus",
+      "active": false
     },
     {
       "code": "129T",
@@ -140,14 +390,44 @@
       "color": "#f97316",
       "status": "active",
       "stops": [
-        { "name": "Bostancı", "lat": 40.9532, "lng": 29.0956 },
-        { "name": "Ataşehir", "lat": 40.99064, "lng": 29.10407 },
-        { "name": "Finans Merkezi", "lat": 40.9993, "lng": 29.11085 },
-        { "name": "Site", "lat": 41.00834, "lng": 29.1129 },
-        { "name": "Altunizade", "lat": 41.0218, "lng": 29.0428 },
-        { "name": "Zincirlikuyu", "lat": 41.0669, "lng": 29.0157 },
-        { "name": "Taksim", "lat": 41.0369, "lng": 28.9851 }
-      ]
+        {
+          "name": "Bostancı",
+          "lat": 40.9532,
+          "lng": 29.0956
+        },
+        {
+          "name": "Ataşehir",
+          "lat": 40.99064,
+          "lng": 29.10407
+        },
+        {
+          "name": "Finans Merkezi",
+          "lat": 40.9993,
+          "lng": 29.11085
+        },
+        {
+          "name": "Site",
+          "lat": 41.00834,
+          "lng": 29.1129
+        },
+        {
+          "name": "Altunizade",
+          "lat": 41.0218,
+          "lng": 29.0428
+        },
+        {
+          "name": "Zincirlikuyu",
+          "lat": 41.0669,
+          "lng": 29.0157
+        },
+        {
+          "name": "Taksim",
+          "lat": 41.0369,
+          "lng": 28.9851
+        }
+      ],
+      "mode": "bus",
+      "active": true
     },
     {
       "code": "500T",
@@ -156,15 +436,49 @@
       "color": "#f97316",
       "status": "active",
       "stops": [
-        { "name": "Pendik", "lat": 40.8781, "lng": 29.2335 },
-        { "name": "Kartal", "lat": 40.8976, "lng": 29.1886 },
-        { "name": "Maltepe", "lat": 40.9254, "lng": 29.1319 },
-        { "name": "Kozyatağı", "lat": 40.9756, "lng": 29.0989 },
-        { "name": "Uzunçayır", "lat": 40.9979, "lng": 29.0568 },
-        { "name": "Levent", "lat": 41.0764, "lng": 29.0119 },
-        { "name": "Mecidiyeköy", "lat": 41.0667, "lng": 28.9951 },
-        { "name": "Cevizlibağ", "lat": 41.0169, "lng": 28.9144 }
-      ]
+        {
+          "name": "Pendik",
+          "lat": 40.8781,
+          "lng": 29.2335
+        },
+        {
+          "name": "Kartal",
+          "lat": 40.8976,
+          "lng": 29.1886
+        },
+        {
+          "name": "Maltepe",
+          "lat": 40.9254,
+          "lng": 29.1319
+        },
+        {
+          "name": "Kozyatağı",
+          "lat": 40.9756,
+          "lng": 29.0989
+        },
+        {
+          "name": "Uzunçayır",
+          "lat": 40.9979,
+          "lng": 29.0568
+        },
+        {
+          "name": "Levent",
+          "lat": 41.0764,
+          "lng": 29.0119
+        },
+        {
+          "name": "Mecidiyeköy",
+          "lat": 41.0667,
+          "lng": 28.9951
+        },
+        {
+          "name": "Cevizlibağ",
+          "lat": 41.0169,
+          "lng": 28.9144
+        }
+      ],
+      "mode": "bus",
+      "active": true
     },
     {
       "code": "130Ş",
@@ -173,12 +487,34 @@
       "color": "#f97316",
       "status": "fallback",
       "stops": [
-        { "name": "Pendik", "lat": 40.8781, "lng": 29.2335 },
-        { "name": "Kartal", "lat": 40.8976, "lng": 29.1886 },
-        { "name": "Ataşehir", "lat": 40.99064, "lng": 29.10407 },
-        { "name": "Göztepe", "lat": 40.97835, "lng": 29.06629 },
-        { "name": "Kadıköy", "lat": 40.9906, "lng": 29.0235 }
-      ]
+        {
+          "name": "Pendik",
+          "lat": 40.8781,
+          "lng": 29.2335
+        },
+        {
+          "name": "Kartal",
+          "lat": 40.8976,
+          "lng": 29.1886
+        },
+        {
+          "name": "Ataşehir",
+          "lat": 40.99064,
+          "lng": 29.10407
+        },
+        {
+          "name": "Göztepe",
+          "lat": 40.97835,
+          "lng": 29.06629
+        },
+        {
+          "name": "Kadıköy",
+          "lat": 40.9906,
+          "lng": 29.0235
+        }
+      ],
+      "mode": "bus",
+      "active": false
     },
     {
       "code": "20Ü",
@@ -187,11 +523,29 @@
       "color": "#f97316",
       "status": "fallback",
       "stops": [
-        { "name": "Üsküdar", "lat": 41.0253, "lng": 29.0128 },
-        { "name": "Altunizade", "lat": 41.0218, "lng": 29.0428 },
-        { "name": "Atakent", "lat": 41.01603, "lng": 29.10183 },
-        { "name": "Finans Merkezi", "lat": 40.9993, "lng": 29.11085 }
-      ]
+        {
+          "name": "Üsküdar",
+          "lat": 41.0253,
+          "lng": 29.0128
+        },
+        {
+          "name": "Altunizade",
+          "lat": 41.0218,
+          "lng": 29.0428
+        },
+        {
+          "name": "Atakent",
+          "lat": 41.01603,
+          "lng": 29.10183
+        },
+        {
+          "name": "Finans Merkezi",
+          "lat": 40.9993,
+          "lng": 29.11085
+        }
+      ],
+      "mode": "bus",
+      "active": false
     }
   ]
 }

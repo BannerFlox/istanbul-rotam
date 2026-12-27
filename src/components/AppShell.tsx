@@ -30,6 +30,7 @@ import { mockPosts } from "@/data/mockPosts";
 import { CURATED_TRANSIT_LINES } from "@/data/customTransitCatalog";
 import { playRouteUpdateChime } from "@/lib/audioAlert";
 import { checkDeviceBanned, trackDevice } from "@/lib/device";
+import { mergeCatalogIntoRailNetwork } from "@/lib/transitCatalog";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   fetchTomTomTrafficIncidents,
@@ -694,7 +695,7 @@ export function AppShell() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: RailNetworkData | null) => {
         if (active && data) {
-          setRailNetwork(data);
+          setRailNetwork(mergeCatalogIntoRailNetwork(data));
         }
       })
       .catch(() => {
@@ -1633,7 +1634,7 @@ export function AppShell() {
         const res = await fetch("/data/rail-network.json");
         if (!res.ok) throw new Error("Raylı sistem ağ verisi yüklenemedi.");
         const data = (await res.json()) as RailNetworkData;
-        setRailNetwork(data);
+        setRailNetwork(mergeCatalogIntoRailNetwork(data));
         setShowRailNetwork(true);
       } catch {
         notify("error", "Raylı sistemler ağı yüklenirken hata oluştu.");

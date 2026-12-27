@@ -8,7 +8,7 @@
 }
 
 .dark {
-  --background: #020617;
+  --background: #090d14;
   --foreground: #f1f5f9;
 }
 
@@ -200,11 +200,24 @@ body {
 }
 
 .dark .yandex-map-wrapper {
-  background: #090d16;
+  background: #090d14;
+}
+
+.dark .yandex-map-wrapper:not(.ymaps-satellite-mode) [class*="ground-pane"] {
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.85) brightness(0.92);
 }
 
 .dark .yandex-map-wrapper [class*="ground-pane"] {
-  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(0.85);
+  transition: filter 0.18s ease;
+}
+
+.yandex-map-wrapper [class*="places-pane"],
+.yandex-map-wrapper [class*="overlaps-pane"],
+.yandex-map-wrapper [class*="areas-pane"],
+.yandex-map-wrapper [class*="shadows-pane"],
+.yandex-map-wrapper [class*="balloon-pane"],
+.yandex-map-wrapper [class*="controls-pane"] {
+  filter: none !important;
 }
 
 .yandex-map-wrapper [class*="copyrights-pane"] {
@@ -212,19 +225,19 @@ body {
 }
 
 .dark .yandex-map-wrapper [class*="balloon__layout"] {
-  background: #0f172a !important;
+  background: #111827 !important;
   color: #f1f5f9 !important;
-  border: 1px solid #334155 !important;
+  border: 1px solid #1f2937 !important;
   border-radius: 14px !important;
 }
 
 .dark .yandex-map-wrapper [class*="balloon__content"] {
-  background: #0f172a !important;
+  background: #111827 !important;
   color: #f1f5f9 !important;
 }
 
 .dark .yandex-map-wrapper [class*="balloon__tail"]::after {
-  background: #0f172a !important;
+  background: #111827 !important;
 }
 
 .dark .yandex-map-wrapper [class*="balloon__close-button"] {

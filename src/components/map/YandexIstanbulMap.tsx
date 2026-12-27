@@ -1192,6 +1192,13 @@ export default function YandexIstanbulMap({
     };
   }, [isMapReady, showTraffic]);
 
+  // Koyu / açık mod değişiminde TomTom trafik katmanı görünürlüğü ve panel temizliği
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map) return;
+    map.container.fitToViewport();
+  }, [isMapReady, theme]);
+
   // Basemap (Standart / Uydu / Hibrit) değişimi
   useEffect(() => {
     const map = mapRef.current;
@@ -1311,8 +1318,8 @@ export default function YandexIstanbulMap({
       <div
         ref={containerRef}
         className={`yandex-map-wrapper h-full w-full ${
-          theme === "dark" && basemapId !== "satellite" && basemapId !== "hybrid"
-            ? "[filter:invert(92%)_hue-rotate(180deg)_brightness(95%)_contrast(92%)]"
+          basemapId === "satellite" || basemapId === "hybrid"
+            ? "ymaps-satellite-mode"
             : ""
         } ${routeMode || eventDrawMode !== "none" ? "cursor-crosshair" : ""}`}
       />
